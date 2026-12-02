@@ -1,8 +1,13 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { soundManager } from './audio/synthAudio';
 import { AdventureHUD } from './components/AdventureHUD';
+import { DefeatModal } from './components/DefeatModal';
+import { GleeLoadingScreen } from './components/GleeLoadingScreen';
+import { OfflineIndicator } from './components/PWAControls';
 import { MobileOrientationGate } from './components/MobileOrientationGate';
 import { enterMobileFullscreen, getMobileProfile } from './game/mobile';
+import { GLEE_BRAND } from './game/gameConfig';
+import { loadSaveData, updateSaveData } from './game/persistence';
 import { GameCanvas } from './components/GameCanvas';
 import { GarageModal } from './components/GarageModal';
 import { HUD } from './components/HUD';
@@ -27,18 +32,22 @@ import {
 
 export default function App() {
   const [mobile] = useState(() => getMobileProfile().isMobile);
+  const [initialSave] = useState(() => loadSaveData());
+  const [engineReady, setEngineReady] = useState(false);
+  const [bootComplete, setBootComplete] = useState(false);
+  const [bootProgress, setBootProgress] = useState(0);
   const [gameState, setGameState] = useState<GameState>('title');
   const [previousState, setPreviousState] = useState<GameState>('title');
-  const [coins, setCoins] = useState(150);
+  const [coins, setCoins] = useState(initialSave.coins);
   const [combo, setCombo] = useState(1);
   const [clearancePct, setClearancePct] = useState(0);
   const [currentScore, setCurrentScore] = useState(0);
   const [speedKmH, setSpeedKmH] = useState(0);
   const [boostPct, setBoostPct] = useState(100);
-  const [timeOfDay, setTimeOfDay] = useState<TimeOfDay>('morning');
-  const [cameraView, setCameraView] = useState<'iso' | 'chase' | 'top'>('iso');
-  const [isMuted, setIsMuted] = useState(false);
-  const [isMusicEnabled, setIsMusicEnabled] = useState(true);
+  const [timeOfDay, setTimeOfDay] = useState<TimeOfDay>(initialSave.settings.timeOfDay);
+  const [cameraView, setCameraView] = useState<'iso' | 'chase' | 'top'>(initialSave.settings.cameraView);
+  const [isMuted, setIsMuted] = useState(initialSave.settings.isMuted);
+  const [isMusicEnabled, setIsMusicEnabled] = useState(initialSave.settings.musicEnabled);
   const [activeMission, setActiveMission] = useState<Mission | null>(null);
   const [completedMission, setCompletedMission] = useState<Mission | null>(null);
   const [floatingTexts, setFloatingTexts] = useState<FloatingText[]>([]);
@@ -54,24 +63,31 @@ export default function App() {
     forecast: [],
   });
 
-  const [upgrades, setUpgrades] = useState<VehicleUpgrades>({
-    plowWidth: 1,
-    enginePower: 1,
-    tireTraction: 1,
-    heatedBlade: 0,
-    snowChute: 0,
-    gritSpreader: 0,
-    turboTank: 1,
-  });
+  const [upgrades, setUpgrades] = useState<VehicleUpgrades>(initialSave.upgrades);
 
-  const [customization, setCustomization] = useState<VisualCustomization>({
-    colorIndex: 0,
-    bladeDecal: 'standard',
-    beaconStyle: 'amber_single',
-    licensePlate: 'SNOW-01',
-  });
+  const [customization, setCustomization] = useState<VisualCustomization>(initialSave.customization);
 
   const engineRef = useRef<GameEngine | null>(null);
+
+  useEffect(() => {
+    const started = performance.now();
+    const timer = window.setInterval(() => {
+      const elapsed = Math.min(1, (performance.now() - started) / 2200);
+      const target = engineReady ? 100 : Math.min(92, Math.round(elapsed * 92));
+      setBootProgress((previous) => Math.max(previous, target));
+      if (engineReady && elapsed >= 1) {
+        setBootProgress(100);
+        setBootComplete(true);
+        window.clearInterval(timer);
+      }
+    }, 50);
+    return () => window.clearInterval(timer);
+  }, [engineReady]);
+
+  useEffect(() => {
+    soundManager.setMuted(initialSave.settings.isMuted);
+    soundManager.setMusicEnabled(initialSave.settings.musicEnabled);
+  }, [initialSave.settings.isMuted, initialSave.settings.musicEnabled]);
 
   // Engine callbacks
   const onScoreUpdate = useCallback(
