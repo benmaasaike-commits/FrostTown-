@@ -204,6 +204,8 @@ export default function App() {
     if (engineRef.current) {
       engineRef.current.isTitleScreen = true;
       engineRef.current.isPaused = false;
+      engineRef.current.adventure?.dispose();
+      engineRef.current.adventure = null;
       engineRef.current.resetLevel();
     }
     setGameState('title');
