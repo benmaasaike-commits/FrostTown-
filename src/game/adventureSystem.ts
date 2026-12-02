@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { createCozyCottage } from './proceduralModels';
-import { ENEMY_STATS, GAMEPLAY_CONFIG, RESCUE_HOUSES, MISSION_CONFIGS } from './gameConfig';
+import { COMBAT_CONFIG, ENEMY_SPAWNS, ENEMY_STATS, GAMEPLAY_CONFIG, MISSION_CONFIGS, RESCUE_HOUSES, STORY_BEATS } from './gameConfig';
 import { loadSaveData, updateSaveData } from './persistence';
 
 export type AdventureEnemyKind = 'snowman' | 'bigfoot' | 'frostKing';
@@ -181,7 +181,7 @@ export class AdventureSystem {
     missionIndex: 0,
     missionTitle: 'The Frozen Village',
     objective: 'Rescue 2 neighbors and defeat 5 Snowmen.',
-    storyBeat: 'Frostpine is under unnatural winter. Someone is controlling the storm.',
+    storyBeat: STORY_BEATS.opening,
     defeatedSnowmen: 0,
     defeatedBigfoots: 0,
     rescuedNeighbors: 0,
@@ -301,10 +301,8 @@ export class AdventureSystem {
   }
 
   private spawnWave() {
-    const positions = [[-8,12],[9,11],[-12,3],[13,-8],[-9,-11],[12,-10],[-30,13],[30,-12]];
-    positions.forEach((p) => this.spawnEnemy('snowman', p[0], p[1]));
-    this.spawnEnemy('bigfoot', -30, -6);
-    this.spawnEnemy('bigfoot', 30, 7);
+    ENEMY_SPAWNS.snowmen.forEach((p) => this.spawnEnemy('snowman', p[0], p[1]));
+    ENEMY_SPAWNS.bigfoots.forEach((p) => this.spawnEnemy('bigfoot', p[0], p[1]));
   }
 
   public update(dt: number) {
@@ -347,16 +345,17 @@ export class AdventureSystem {
       const dx = player.x - e.x;
       const dz = player.z - e.z;
       const dist = Math.hypot(dx, dz);
-      const chaseRange = e.kind === 'frostKing' ? 38 : e.kind === 'bigfoot' ? 28 : 20;
+      const enemyTuning = COMBAT_CONFIG.enemies[e.kind];
+      const chaseRange = enemyTuning.chaseRange;
 
       if (e.stun <= 0 && dist < chaseRange) {
-        const speed = e.kind === 'snowman' ? 2.2 : e.kind === 'bigfoot' ? 1.35 : 0.85;
+        const speed = enemyTuning.speed;
         if (dist > 3.0) {
           e.x += (dx / Math.max(0.001, dist)) * speed * dt;
           e.z += (dz / Math.max(0.001, dist)) * speed * dt;
         } else if (e.attackCooldown <= 0) {
-          e.attackCooldown = e.kind === 'snowman' ? 1.35 : e.kind === 'bigfoot' ? 1.8 : 1.1;
-          const dmg = e.kind === 'snowman' ? 4 : e.kind === 'bigfoot' ? 10 : 18;
+          e.attackCooldown = enemyTuning.attackCooldown;
+          const dmg = enemyTuning.damage;
           this.state.playerHealth = Math.max(0, this.state.playerHealth - dmg);
           this.playerHitCooldown = 1.0;
           this.onFloat(e.kind === 'frostKing' ? `❄️ FROST BLAST! -${dmg}` : `💥 -${dmg} HP`, '#fda4af', 1.0);
@@ -392,7 +391,7 @@ export class AdventureSystem {
     for (let i = this.projectiles.length - 1; i >= 0; i--) {
       const p = this.projectiles[i];
       p.life -= dt;
-      p.vy -= 8.8 * dt;
+      p.vy -= COMBAT_CONFIG.projectileGravity * dt;
       p.x += p.vx * dt;
       p.y += p.vy * dt;
       p.z += p.vz * dt;
@@ -423,7 +422,7 @@ export class AdventureSystem {
 
   public attack() {
     if (this.attackCooldown > 0) return;
-    this.attackCooldown = 0.42;
+    this.attackCooldown = COMBAT_CONFIG.player.meleeCooldown;
 
     const p = this.getPlayer();
     const fx = Math.sin(p.angle);
@@ -439,7 +438,8 @@ export class AdventureSystem {
       const lateral = Math.abs(-fz * dx + fx * dz);
       const reach = e.kind === 'frostKing' ? 5.5 : 3.7;
       if (d < reach && forward > -1 && lateral < reach * 0.8) {
-        this.damageEnemy(e, e.kind === 'snowman' ? 24 : e.kind === 'bigfoot' ? 32 : 80, 1);
+        const damage = e.kind === 'snowman' ? COMBAT_CONFIG.player.meleeSnowmanDamage : e.kind === 'bigfoot' ? COMBAT_CONFIG.player.meleeBigfootDamage : COMBAT_CONFIG.player.meleeFrostKingDamage;
+        this.damageEnemy(e, damage, COMBAT_CONFIG.meleeKnockback);
         e.stun = e.kind === 'snowman' ? 0.45 : 0.7;
         hitCount++;
       }
@@ -463,7 +463,7 @@ export class AdventureSystem {
 
   public throwSnowball() {
     if (this.attackCooldown > 0) return;
-    this.attackCooldown = 0.26;
+    this.attackCooldown = COMBAT_CONFIG.player.snowballCooldown;
 
     const p = this.getPlayer();
     const fx = Math.sin(p.angle);
@@ -481,26 +481,26 @@ export class AdventureSystem {
       x: mesh.position.x,
       y: mesh.position.y,
       z: mesh.position.z,
-      vx: fx * 16,
-      vy: 4.0,
-      vz: fz * 16,
-      life: 1.7,
-      damage: 45,
+      vx: fx * COMBAT_CONFIG.player.snowballSpeed,
+      vy: COMBAT_CONFIG.player.snowballVerticalVelocity,
+      vz: fz * COMBAT_CONFIG.player.snowballSpeed,
+      life: COMBAT_CONFIG.player.snowballLife,
+      damage: COMBAT_CONFIG.player.snowballDamage,
     });
     this.onFloat('☃️ SNOWBALL!', '#bae6fd', 1.05);
   }
 
   public special() {
     if (this.specialCooldown > 0) return;
-    this.specialCooldown = 7;
+    this.specialCooldown = COMBAT_CONFIG.player.specialCooldown;
 
     const p = this.getPlayer();
     let hits = 0;
     for (const e of this.enemies) {
       if (e.dead) continue;
       const d = Math.hypot(e.x - p.x, e.z - p.z);
-      if (d < 8.5) {
-        this.damageEnemy(e, e.kind === 'frostKing' ? 160 : 90, 1);
+      if (d < COMBAT_CONFIG.player.specialRadius) {
+        this.damageEnemy(e, e.kind === 'frostKing' ? COMBAT_CONFIG.player.specialBossDamage : COMBAT_CONFIG.player.specialEnemyDamage, COMBAT_CONFIG.meleeKnockback);
         e.stun = 1.3;
         hits++;
       }
@@ -560,7 +560,7 @@ export class AdventureSystem {
     this.onFloat(`❤️ ${target.name} rescued! +${GAMEPLAY_CONFIG.rescueRewardCoins} 🪙`, '#4ade80', 1.15);
     this.state.storyBeat =
       this.state.rescuedNeighbors >= 3
-        ? 'The neighbors whisper about a giant ice cube beyond the mountain.'
+        ? STORY_BEATS.afterFirstRescues
         : 'The village is counting on you. Keep going!';
     return true;
   }
@@ -595,7 +595,7 @@ export class AdventureSystem {
         this.state.bossVisible = false;
         this.state.bossDefeated = true;
         this.persistStory();
-        this.state.storyBeat = 'The Frost King shatters. Spring light returns to Frostpine.';
+        this.state.storyBeat = STORY_BEATS.final;
         this.onFloat('👑 THE FROST KING HAS FALLEN!', '#fde68a', 1.6);
       } else {
         this.onFloat(enemy.kind === 'bigfoot' ? `💥 BIGFOOT DOWN! +${GAMEPLAY_CONFIG.bigfootRewardCoins} 🪙` : `☃️ Snowman defeated! +${GAMEPLAY_CONFIG.snowmanRewardCoins} 🪙`, '#f8fafc', 1.0);
@@ -617,9 +617,9 @@ export class AdventureSystem {
 
   private tryAdvanceMission() {
     if (this.state.missionIndex === 0 && this.state.rescuedNeighbors >= 2 && this.state.defeatedSnowmen >= 5) {
-      this.completeMission(1, MISSION_CONFIGS[1].title, MISSION_CONFIGS[1].description, 'The Snowmen were only foot soldiers. Something much bigger stalks the forest.');
+      this.completeMission(1, MISSION_CONFIGS[1].title, MISSION_CONFIGS[1].description, STORY_BEATS.afterVillage);
     } else if (this.state.missionIndex === 1 && this.state.defeatedBigfoots >= 2 && this.state.rescuedNeighbors >= 3) {
-      this.completeMission(2, MISSION_CONFIGS[2].title, MISSION_CONFIGS[2].description, 'The storm has a ruler. A colossal living ice cube sleeps beyond the mountain.');
+      this.completeMission(2, MISSION_CONFIGS[2].title, MISSION_CONFIGS[2].description, STORY_BEATS.mountain);
     } else if (this.state.missionIndex === 2 && this.state.rescuedNeighbors >= 4 && this.state.bossDefeated) {
       this.completeMission(3, MISSION_CONFIGS[3].title, MISSION_CONFIGS[3].description, 'The eternal winter is broken. Frostpine has a future again.');
     }
