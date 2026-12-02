@@ -44,6 +44,14 @@ export const AdventureHUD: React.FC<AdventureHUDProps> = ({ engineRef, visible }
           </div>
         </div>
 
+        <div className="mt-2">
+          <div className="mb-1 flex items-center justify-between text-[10px] font-black uppercase tracking-[0.18em] text-rose-200">
+            <span>❤️ Health</span><span>{Math.ceil(state.playerHealth)}%</span>
+          </div>
+          <div className="h-1.5 overflow-hidden rounded-full bg-slate-800">
+            <div className="h-full rounded-full bg-rose-400 transition-[width] duration-200" style={{ width: `${state.playerHealth}%` }} />
+          </div>
+        </div>
         <div className="mt-2 text-xs font-semibold text-slate-200">{state.objective}</div>
         <div className="mt-2 rounded-xl bg-cyan-400/10 px-3 py-2 text-[11px] leading-4 text-cyan-50">
           {state.storyBeat}
@@ -93,7 +101,7 @@ export const AdventureHUD: React.FC<AdventureHUDProps> = ({ engineRef, visible }
             className="min-h-14 min-w-24 rounded-2xl border border-cyan-300/25 bg-cyan-400/20 px-3 py-2 text-xs font-black text-cyan-50 shadow-xl backdrop-blur-md active:scale-95"
           >
             ⚡ FROSTBURST
-            <span className="block text-[9px] text-slate-400">C</span>
+            <span className="block text-[9px] text-slate-400">B</span>
           </button>
         </div>
       </div>
