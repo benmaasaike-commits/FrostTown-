@@ -1,6 +1,8 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { soundManager } from './audio/synthAudio';
 import { AdventureHUD } from './components/AdventureHUD';
+import { MobileOrientationGate } from './components/MobileOrientationGate';
+import { enterMobileFullscreen, getMobileProfile } from './game/mobile';
 import { GameCanvas } from './components/GameCanvas';
 import { GarageModal } from './components/GarageModal';
 import { HUD } from './components/HUD';
@@ -24,6 +26,7 @@ import {
 } from './game/types';
 
 export default function App() {
+  const [mobile] = useState(() => getMobileProfile().isMobile);
   const [gameState, setGameState] = useState<GameState>('title');
   const [previousState, setPreviousState] = useState<GameState>('title');
   const [coins, setCoins] = useState(150);
@@ -175,6 +178,7 @@ export default function App() {
   }, [gameState, previousState]);
 
   const startGame = (mode: GameMode) => {
+    if (mobile) void enterMobileFullscreen();
     if (engineRef.current) {
       engineRef.current.startGame(mode);
       setActiveMission(mode === 'campaign' ? engineRef.current.missions[engineRef.current.currentMissionIndex] : null);
@@ -331,6 +335,7 @@ export default function App() {
 
   return (
     <div className="relative w-screen h-screen overflow-hidden bg-slate-950 font-sans text-slate-100 select-none">
+      <MobileOrientationGate visible={mobile && gameState === 'playing'} />
       {/* 3D Scene Viewport */}
       <GameCanvas
         callbacks={{
