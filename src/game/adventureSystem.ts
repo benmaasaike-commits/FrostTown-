@@ -621,7 +621,7 @@ export class AdventureSystem {
     } else if (this.state.missionIndex === 1 && this.state.defeatedBigfoots >= 2 && this.state.rescuedNeighbors >= 3) {
       this.completeMission(2, MISSION_CONFIGS[2].title, MISSION_CONFIGS[2].description, 'The storm has a ruler. A colossal living ice cube sleeps beyond the mountain.');
     } else if (this.state.missionIndex === 2 && this.state.rescuedNeighbors >= 4 && this.state.bossDefeated) {
-      this.completeMission(3, MISSION_CONFIGS[5].title, MISSION_CONFIGS[5].description, 'The eternal winter is broken. Frostpine has a future again.');
+      this.completeMission(3, MISSION_CONFIGS[3].title, MISSION_CONFIGS[3].description, 'The eternal winter is broken. Frostpine has a future again.');
     }
   }
 
@@ -645,21 +645,42 @@ export class AdventureSystem {
     this.projectiles.forEach(p => this.scene.remove(p.mesh));
     this.enemies = [];
     this.projectiles = [];
-    this.houses.forEach(h => { h.rescued = false; h.mesh.visible = true; });
-    this.state.missionIndex = 0;
-    this.state.missionTitle = MISSION_CONFIGS[0].title;
-    this.state.objective = MISSION_CONFIGS[0].description;
-    this.state.storyBeat = 'Frostpine is under unnatural winter. Someone is controlling the storm.';
+    this.houses.forEach(h => {
+      h.rescued = false;
+      h.mesh.visible = true;
+    });
+
+    const saved = loadSaveData().story;
+    this.state.missionIndex = Math.max(0, Math.min(3, saved.missionIndex));
+    this.state.missionTitle = MISSION_CONFIGS[this.state.missionIndex]?.title ?? MISSION_CONFIGS[0].title;
+    this.state.objective = MISSION_CONFIGS[this.state.missionIndex]?.description ?? MISSION_CONFIGS[0].description;
+    this.state.storyBeat = this.state.missionIndex >= 3
+      ? 'The Frost King still rules the northern ice.'
+      : 'Frostpine is under unnatural winter. Someone is controlling the storm.';
     this.state.defeatedSnowmen = 0;
     this.state.defeatedBigfoots = 0;
     this.state.rescuedNeighbors = 0;
     this.state.enemiesAlive = 0;
     this.state.bossVisible = false;
     this.state.bossHealth = 0;
-    this.state.bossMaxHealth = 0;
-    this.state.bossDefeated = false;
-    this.state.playerHealth = 100;
+    this.state.bossMaxHealth = ENEMY_STATS.frostKing.hp;
+    this.state.bossDefeated = Boolean(saved.bossDefeated);
+    this.state.playerHealth = GAMEPLAY_CONFIG.baseHealth;
     this.kingSpawned = false;
+
+    for (const house of this.houses) {
+      if (saved.rescuedHouseIds.includes(house.id)) {
+        house.rescued = true;
+        house.mesh.traverse(obj => {
+          if (obj instanceof THREE.Mesh) {
+            (obj.material as THREE.MeshStandardMaterial).emissive = new THREE.Color(0x16a34a);
+            (obj.material as THREE.MeshStandardMaterial).emissiveIntensity = 0.12;
+          }
+        });
+        this.state.rescuedNeighbors += 1;
+      }
+    }
+
     this.spawnWave();
   }
 
