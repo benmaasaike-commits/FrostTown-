@@ -190,6 +190,7 @@ export class AdventureSystem {
     bossVisible: false,
     bossHealth: 0,
     bossMaxHealth: 0,
+    bossPhase: 1,
     bossDefeated: false,
     playerHealth: GAMEPLAY_CONFIG.baseHealth,
   };
@@ -210,6 +211,7 @@ export class AdventureSystem {
   private playerHitCooldown = 0;
   private kingSpawned = false;
   private nextEnemyId = 0;
+  private lastBossPhase: 1 | 2 | 3 | 4 = 1;
 
   constructor(
     scene: THREE.Scene,
@@ -296,6 +298,8 @@ export class AdventureSystem {
       this.state.bossVisible = true;
       this.state.bossHealth = hp;
       this.state.bossMaxHealth = hp;
+      this.state.bossPhase = 1;
+      this.lastBossPhase = 1;
       this.state.storyBeat = 'The mountain moves. The Frost King has awakened.';
     }
   }
@@ -330,6 +334,27 @@ export class AdventureSystem {
     if (this.state.bossVisible) {
       const king = this.enemies.find(e => e.kind === 'frostKing' && !e.dead);
       this.state.bossHealth = king?.health ?? 0;
+      if (king) {
+        const ratio = king.health / Math.max(1, king.maxHealth);
+        const phase: 1 | 2 | 3 | 4 = ratio > 0.75 ? 1 : ratio > 0.5 ? 2 : ratio > 0.25 ? 3 : 4;
+        this.state.bossPhase = phase;
+        if (phase !== this.lastBossPhase) {
+          this.lastBossPhase = phase;
+          const phaseMessages: Record<1 | 2 | 3 | 4, string> = {
+            1: 'THE FROST KING AWAKENS!',
+            2: 'PHASE 2 — THE KING CALLS THE STORM!',
+            3: 'PHASE 3 — THE ICE IS CRACKING!',
+            4: 'FINAL PHASE — THE MELTDOWN!',
+          };
+          this.onFloat(phaseMessages[phase], '#67e8f9', phase === 4 ? 1.7 : 1.4);
+          if (phase === 2 || phase === 3) {
+            this.spawnEnemy('snowman', king.x + (phase === 2 ? 5 : -5), king.z + 3);
+          }
+          if (phase === 4) {
+            this.spawnEnemy('bigfoot', king.x + 7, king.z);
+          }
+        }
+      }
     }
   }
 
@@ -354,8 +379,11 @@ export class AdventureSystem {
           e.x += (dx / Math.max(0.001, dist)) * speed * dt;
           e.z += (dz / Math.max(0.001, dist)) * speed * dt;
         } else if (e.attackCooldown <= 0) {
-          e.attackCooldown = enemyTuning.attackCooldown;
-          const dmg = enemyTuning.damage;
+          const phaseBonus = e.kind === 'frostKing' ? (this.state.bossPhase - 1) * 5 : 0;
+          e.attackCooldown = e.kind === 'frostKing'
+            ? Math.max(0.65, enemyTuning.attackCooldown - (this.state.bossPhase - 1) * 0.12)
+            : enemyTuning.attackCooldown;
+          const dmg = enemyTuning.damage + phaseBonus;
           this.state.playerHealth = Math.max(0, this.state.playerHealth - dmg);
           this.playerHitCooldown = 1.0;
           this.onFloat(e.kind === 'frostKing' ? `❄️ FROST BLAST! -${dmg}` : `💥 -${dmg} HP`, '#fda4af', 1.0);
@@ -664,6 +692,8 @@ export class AdventureSystem {
     this.state.bossVisible = false;
     this.state.bossHealth = 0;
     this.state.bossMaxHealth = ENEMY_STATS.frostKing.hp;
+    this.state.bossPhase = 1;
+    this.lastBossPhase = 1;
     this.state.bossDefeated = Boolean(saved.bossDefeated);
     this.state.playerHealth = GAMEPLAY_CONFIG.baseHealth;
     this.kingSpawned = false;
