@@ -109,15 +109,16 @@ export default function App() {
     setWeatherState(weather);
   }, []);
 
-  const onMissionProgress = useCallback(
-    (mission: Mission, completed: boolean) => {
-      if (completed && gameState === 'playing') {
-        setCompletedMission(mission);
-        setGameState('victory');
-      }
-    },
-    [gameState]
-  );
+  const onMissionProgress = useCallback((mission: Mission, completed: boolean) => {
+    if (!completed || gameState !== 'playing') return;
+    if (mission.id === 'm4') {
+      setCompletedMission(mission);
+      setGameState('victory');
+      if (engineRef.current) engineRef.current.isPaused = true;
+      return;
+    }
+    setActiveMission(mission);
+  }, [gameState]);
 
   const onFloatingText = useCallback((item: FloatingText) => {
     setFloatingTexts((prev) => [...prev.slice(-6), item]);
@@ -135,6 +136,15 @@ export default function App() {
   // Handle engine ready
   const handleEngineReady = (engine: GameEngine) => {
     engineRef.current = engine;
+    engine.coins = initialSave.coins;
+    engine.upgrades = { ...initialSave.upgrades };
+    engine.visualCustomization = { ...initialSave.customization };
+    engine.cameraViewMode = initialSave.settings.cameraView;
+    engine.setTimeOfDay(initialSave.settings.timeOfDay);
+    engine.rebuildPlayerPlow();
+    setCoins(engine.coins);
+    setUpgrades({ ...engine.upgrades });
+    setCustomization({ ...engine.visualCustomization });
     setActiveMission(engine.missions[0]);
     setEngineReady(true);
   };
