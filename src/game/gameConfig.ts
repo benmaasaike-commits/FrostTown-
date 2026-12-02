@@ -54,3 +54,41 @@ export const GAMEPLAY_CONFIG = {
   bigfootRewardCoins: 180,
   frostKingRewardCoins: 2000,
 } as const;
+
+export const ENEMY_SPAWNS = {
+  snowmen: [[-8, 12], [9, 11], [-12, 3], [13, -8], [-9, -11], [12, -10], [-30, 13], [30, -12]] as const,
+  bigfoots: [[-30, -6], [30, 7]] as const,
+} as const;
+
+export const COMBAT_CONFIG = {
+  player: {
+    meleeCooldown: 0.42,
+    meleeSnowmanDamage: 24,
+    meleeBigfootDamage: 32,
+    meleeFrostKingDamage: 80,
+    snowballCooldown: 0.26,
+    snowballDamage: 45,
+    snowballSpeed: 16,
+    snowballVerticalVelocity: 4,
+    snowballLife: 1.7,
+    specialCooldown: 7,
+    specialRadius: 8.5,
+    specialEnemyDamage: 90,
+    specialBossDamage: 160,
+  },
+  enemies: {
+    snowman: { speed: 2.2, chaseRange: 20, attackCooldown: 1.35, damage: 4 },
+    bigfoot: { speed: 1.35, chaseRange: 28, attackCooldown: 1.8, damage: 10 },
+    frostKing: { speed: 0.85, chaseRange: 38, attackCooldown: 1.1, damage: 18 },
+  },
+  projectileGravity: 8.8,
+  meleeKnockback: 1,
+} as const;
+
+export const STORY_BEATS = {
+  opening: 'Frostpine is under unnatural winter. Someone is controlling the storm.',
+  afterFirstRescues: 'The neighbors whisper about a giant ice cube beyond the mountain.',
+  afterVillage: 'The Snowmen were only foot soldiers. Something much bigger stalks the forest.',
+  mountain: 'The storm has a ruler. A colossal living ice cube sleeps beyond the mountain.',
+  final: 'The Frost King shatters. Spring light returns to Frostpine.',
+} as const;
