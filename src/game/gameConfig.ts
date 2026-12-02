@@ -24,11 +24,9 @@ export const DISTRICTS: Record<DistrictId, DistrictInfo> = {
 
 export const MISSION_CONFIGS: Mission[] = [
   { id: 'm1', title: 'The Frozen Village', district: 'Frostpine Village', description: 'Rescue neighbors and defeat the Snowman foot soldiers.', targetClearPercentage: 35, rewardCoins: 300 },
-  { id: 'm2', title: 'Something in the Forest', district: 'Pine Forest', description: 'Follow the giant footprints into Pine Forest and rescue Ranger Higgins.', targetClearPercentage: 50, rewardCoins: 500 },
-  { id: 'm3', title: 'The Abominable', district: 'Abominable Mountain', description: 'Break into the mountain and defeat Gorg the Abominable Brute.', targetClearPercentage: 65, rewardCoins: 850 },
-  { id: 'm4', title: 'The Frozen Mountain', district: 'Abominable Mountain', description: 'Rescue the Mountain Hermit and breach the northern gate.', targetClearPercentage: 75, rewardCoins: 1100 },
-  { id: 'm5', title: 'Rise of the Frost King', district: "Frost King's Domain", description: 'Enter the northern Ice Arena and shatter the Frost King.', targetClearPercentage: 85, rewardCoins: 2000 },
-  { id: 'm6', title: 'A Warm Dawn', district: 'Frostpine Village', description: 'Return to Frostpine and celebrate the end of the eternal winter.', targetClearPercentage: 100, rewardCoins: 0 },
+  { id: 'm2', title: 'Into the Wild', district: 'Pine Forest', description: 'Defeat the Abominable Bigfoots and rescue the forest ranger.', targetClearPercentage: 50, rewardCoins: 600 },
+  { id: 'm3', title: 'The Frozen Mountain', district: 'Abominable Mountain', description: 'Reach the mountain and prepare for the living ice king.', targetClearPercentage: 75, rewardCoins: 1100 },
+  { id: 'm4', title: 'Rise of the Frost King', district: "Frost King's Domain", description: 'Enter the northern Ice Arena and shatter the Frost King.', targetClearPercentage: 85, rewardCoins: 2000 },
 ];
 
 export const RESCUE_HOUSES = [
