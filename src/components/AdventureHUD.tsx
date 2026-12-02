@@ -60,7 +60,7 @@ export const AdventureHUD: React.FC<AdventureHUDProps> = ({ engineRef, visible }
         {state.bossVisible && (
           <div className="mt-3">
             <div className="mb-1 flex items-center justify-between text-[10px] font-black uppercase tracking-[0.18em] text-cyan-200">
-              <span>👑 Frost King</span>
+              <span>👑 Frost King • Phase {state.bossPhase}</span>
               <span>{Math.max(0, Math.ceil(state.bossHealth))}/{state.bossMaxHealth}</span>
             </div>
             <div className="h-2 overflow-hidden rounded-full bg-slate-800">
