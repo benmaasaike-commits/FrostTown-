@@ -1,0 +1,442 @@
+import React, { useCallback, useEffect, useRef, useState } from 'react';
+import { soundManager } from './audio/synthAudio';
+import { GameCanvas } from './components/GameCanvas';
+import { GarageModal } from './components/GarageModal';
+import { HUD } from './components/HUD';
+import { LeaderboardModal } from './components/LeaderboardModal';
+import { PauseModal } from './components/PauseModal';
+import { ScreenSpaceSnow } from './components/ScreenSpaceSnow';
+import { TitleScreen } from './components/TitleScreen';
+import { VictoryModal } from './components/VictoryModal';
+import { VirtualControls } from './components/VirtualControls';
+import { GameEngine } from './game/gameEngine';
+import { CareerManager } from './game/achievements';
+import {
+  FloatingText,
+  GameMode,
+  GameState,
+  Mission,
+  TimeOfDay,
+  VehicleUpgrades,
+  VisualCustomization,
+  WeatherState,
+} from './game/types';
+
+export default function App() {
+  const [gameState, setGameState] = useState<GameState>('title');
+  const [previousState, setPreviousState] = useState<GameState>('title');
+  const [coins, setCoins] = useState(150);
+  const [combo, setCombo] = useState(1);
+  const [clearancePct, setClearancePct] = useState(0);
+  const [currentScore, setCurrentScore] = useState(0);
+  const [speedKmH, setSpeedKmH] = useState(0);
+  const [boostPct, setBoostPct] = useState(100);
+  const [timeOfDay, setTimeOfDay] = useState<TimeOfDay>('morning');
+  const [cameraView, setCameraView] = useState<'iso' | 'chase' | 'top'>('iso');
+  const [isMuted, setIsMuted] = useState(false);
+  const [isMusicEnabled, setIsMusicEnabled] = useState(true);
+  const [activeMission, setActiveMission] = useState<Mission | null>(null);
+  const [completedMission, setCompletedMission] = useState<Mission | null>(null);
+  const [floatingTexts, setFloatingTexts] = useState<FloatingText[]>([]);
+
+  const [weatherState, setWeatherState] = useState<WeatherState>({
+    current: 'flurries',
+    intensity: 0.35,
+    name: 'Gentle Flurries',
+    icon: '❄️',
+    durationLeft: 45,
+    totalDuration: 45,
+    nextWeather: 'steady',
+    forecast: [],
+  });
+
+  const [upgrades, setUpgrades] = useState<VehicleUpgrades>({
+    plowWidth: 1,
+    enginePower: 1,
+    tireTraction: 1,
+    heatedBlade: 0,
+    snowChute: 0,
+    gritSpreader: 0,
+    turboTank: 1,
+  });
+
+  const [customization, setCustomization] = useState<VisualCustomization>({
+    colorIndex: 0,
+    bladeDecal: 'standard',
+    beaconStyle: 'amber_single',
+    licensePlate: 'SNOW-01',
+  });
+
+  const engineRef = useRef<GameEngine | null>(null);
+
+  // Engine callbacks
+  const onScoreUpdate = useCallback(
+    (newCoins: number, newCombo: number, newClearance: number, newScore: number) => {
+      setCoins(newCoins);
+      setCombo(newCombo);
+      setClearancePct(newClearance);
+      setCurrentScore(newScore);
+    },
+    []
+  );
+
+  const onSpeedUpdate = useCallback((kmh: number, boost: number) => {
+    setSpeedKmH(kmh);
+    setBoostPct(boost);
+  }, []);
+
+  const onWeatherUpdate = useCallback((weather: WeatherState) => {
+    setWeatherState(weather);
+  }, []);
+
+  const onMissionProgress = useCallback(
+    (mission: Mission, completed: boolean) => {
+      if (completed && gameState === 'playing') {
+        setCompletedMission(mission);
+        setGameState('victory');
+      }
+    },
+    [gameState]
+  );
+
+  const onFloatingText = useCallback((item: FloatingText) => {
+    setFloatingTexts((prev) => [...prev.slice(-6), item]);
+  }, []);
+
+  // Clean expired floating text after 1.4s
+  useEffect(() => {
+    if (floatingTexts.length === 0) return;
+    const timer = setTimeout(() => {
+      setFloatingTexts((prev) => prev.filter((t) => Date.now() - t.createdAt < 1400));
+    }, 500);
+    return () => clearTimeout(timer);
+  }, [floatingTexts]);
+
+  // Handle engine ready
+  const handleEngineReady = (engine: GameEngine) => {
+    engineRef.current = engine;
+    setActiveMission(engine.missions[0]);
+  };
+
+  // Keyboard controls for game shell navigation
+  useEffect(() => {
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (gameState === 'title') {
+        if (e.key === 'Enter' || e.key === ' ') {
+          startGame('campaign');
+        } else if (e.key === 'l' || e.key === 'L') {
+          openLeaderboard();
+        }
+        return;
+      }
+
+      if (e.key === 'Escape' || e.key === 'p' || e.key === 'P') {
+        if (gameState === 'playing') {
+          pauseGame();
+        } else if (gameState === 'paused') {
+          resumeGame();
+        } else if (gameState === 'leaderboard') {
+          closeLeaderboard();
+        }
+      }
+
+      if (e.key === 'e' || e.key === 'E') {
+        if (gameState === 'playing') {
+          openGarage();
+        } else if (gameState === 'garage') {
+          closeGarage();
+        }
+      }
+
+      if (e.key === 'l' || e.key === 'L') {
+        if (gameState === 'playing' || gameState === 'paused') {
+          openLeaderboard();
+        } else if (gameState === 'leaderboard') {
+          closeLeaderboard();
+        }
+      }
+
+      if (e.key === 'f' || e.key === 'F') {
+        soundManager.playHorn();
+      }
+
+      if (e.key === 'm' || e.key === 'M') {
+        toggleMute();
+      }
+
+      if (e.key === 'c' || e.key === 'C') {
+        toggleCamera();
+      }
+    };
+
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [gameState, previousState]);
+
+  const startGame = (mode: GameMode) => {
+    if (engineRef.current) {
+      engineRef.current.startGame(mode);
+      setActiveMission(mode === 'campaign' ? engineRef.current.missions[engineRef.current.currentMissionIndex] : null);
+    }
+    setGameState('playing');
+  };
+
+  const pauseGame = () => {
+    if (engineRef.current) engineRef.current.isPaused = true;
+    setGameState('paused');
+  };
+
+  const resumeGame = () => {
+    if (engineRef.current) engineRef.current.isPaused = false;
+    setGameState('playing');
+  };
+
+  const restartCurrentMission = () => {
+    if (engineRef.current) {
+      engineRef.current.resetLevel();
+      engineRef.current.isPaused = false;
+    }
+    setGameState('playing');
+  };
+
+  const returnToTitle = () => {
+    if (engineRef.current) {
+      engineRef.current.isTitleScreen = true;
+      engineRef.current.isPaused = false;
+      engineRef.current.resetLevel();
+    }
+    setGameState('title');
+  };
+
+  const openGarage = () => {
+    if (engineRef.current) engineRef.current.isPaused = true;
+    setGameState('garage');
+  };
+
+  const closeGarage = () => {
+    if (engineRef.current) engineRef.current.isPaused = false;
+    setGameState('playing');
+  };
+
+  const openLeaderboard = () => {
+    setPreviousState(gameState);
+    if (engineRef.current && gameState === 'playing') {
+      engineRef.current.isPaused = true;
+    }
+    setGameState('leaderboard');
+  };
+
+  const closeLeaderboard = () => {
+    if (engineRef.current && previousState === 'playing') {
+      engineRef.current.isPaused = false;
+    }
+    setGameState(previousState);
+  };
+
+  const handleUpgrade = (key: keyof VehicleUpgrades, cost: number) => {
+    if (!engineRef.current) return;
+    const nextLevel = engineRef.current.upgrades[key] + 1;
+    engineRef.current.upgrades[key] = nextLevel;
+    engineRef.current.coins -= cost;
+    engineRef.current.rebuildPlayerPlow();
+
+    CareerManager.addStat('upgradesPurchased', 1);
+    setCoins(engineRef.current.coins);
+    setUpgrades({ ...engineRef.current.upgrades });
+  };
+
+  const handleUpdateCustomization = (custom: Partial<VisualCustomization>) => {
+    if (!engineRef.current) return;
+    const updated = { ...customization, ...custom };
+    setCustomization(updated);
+    engineRef.current.visualCustomization = updated;
+    if (custom.colorIndex !== undefined) {
+      engineRef.current.vehicleColorTheme = custom.colorIndex;
+    }
+    engineRef.current.rebuildPlayerPlow();
+  };
+
+  const handleNextMission = () => {
+    if (!engineRef.current) return;
+    if (completedMission) {
+      engineRef.current.coins += completedMission.rewardCoins;
+      setCoins(engineRef.current.coins);
+    }
+    engineRef.current.nextMission();
+    setActiveMission(engineRef.current.missions[engineRef.current.currentMissionIndex]);
+    setCompletedMission(null);
+    setGameState('playing');
+  };
+
+  const handleContinuePlowing = () => {
+    if (completedMission && engineRef.current) {
+      engineRef.current.coins += completedMission.rewardCoins;
+      setCoins(engineRef.current.coins);
+    }
+    setCompletedMission(null);
+    setGameState('playing');
+  };
+
+  const handleClaimReward = (rewardAmount: number) => {
+    setCoins((prev) => {
+      const next = prev + rewardAmount;
+      if (engineRef.current) {
+        engineRef.current.coins = next;
+      }
+      return next;
+    });
+  };
+
+  const toggleTimeOfDay = () => {
+    if (!engineRef.current) return;
+    const order: TimeOfDay[] = ['morning', 'sunset', 'night'];
+    const next = order[(order.indexOf(timeOfDay) + 1) % order.length];
+    engineRef.current.setTimeOfDay(next);
+    setTimeOfDay(next);
+  };
+
+  const toggleCamera = () => {
+    if (!engineRef.current) return;
+    const modes: Array<'iso' | 'chase' | 'top'> = ['iso', 'chase', 'top'];
+    const next = modes[(modes.indexOf(cameraView) + 1) % modes.length];
+    engineRef.current.cameraViewMode = next;
+    setCameraView(next);
+  };
+
+  const toggleMute = () => {
+    const muted = soundManager.toggleMute();
+    setIsMuted(muted);
+  };
+
+  const toggleMusic = () => {
+    const enabled = soundManager.toggleMusic();
+    setIsMusicEnabled(enabled);
+  };
+
+  const handleVirtualMove = (forward: number, steer: number) => {
+    if (engineRef.current) {
+      engineRef.current.virtualInput.forward = forward;
+      engineRef.current.virtualInput.steer = steer;
+    }
+  };
+
+  const handleVirtualBoost = (boosting: boolean) => {
+    if (engineRef.current) {
+      engineRef.current.virtualInput.boost = boosting;
+    }
+  };
+
+  return (
+    <div className="relative w-screen h-screen overflow-hidden bg-slate-950 font-sans text-slate-100 select-none">
+      {/* 3D Scene Viewport */}
+      <GameCanvas
+        callbacks={{
+          onScoreUpdate,
+          onSpeedUpdate,
+          onMissionProgress,
+          onFloatingText,
+          onWeatherUpdate,
+        }}
+        onEngineReady={handleEngineReady}
+      />
+
+      {/* Screen-Space Blowing Snow Particle Effect reacting to plow movement & wind */}
+      <ScreenSpaceSnow engineRef={engineRef} enabled={gameState === 'playing' || gameState === 'title'} />
+
+      {/* Title Screen Overlay */}
+      {gameState === 'title' && (
+        <TitleScreen
+          onStartGame={startGame}
+          onOpenGarage={openGarage}
+          onOpenLeaderboard={openLeaderboard}
+          onClaimReward={handleClaimReward}
+          coins={coins}
+        />
+      )}
+
+      {/* In-Game Low-Occlusion HUD */}
+      {gameState === 'playing' && (
+        <>
+          <HUD
+            mission={activeMission}
+            clearancePct={clearancePct}
+            coins={coins}
+            combo={combo}
+            speedKmH={speedKmH}
+            boostPct={boostPct}
+            timeOfDay={timeOfDay}
+            cameraView={cameraView}
+            weather={weatherState}
+            currentScore={currentScore}
+            isMuted={isMuted}
+            isMusicEnabled={isMusicEnabled}
+            floatingTexts={floatingTexts}
+            onOpenGarage={openGarage}
+            onOpenPause={pauseGame}
+            onOpenLeaderboard={openLeaderboard}
+            onToggleTimeOfDay={toggleTimeOfDay}
+            onToggleCamera={toggleCamera}
+            onToggleMute={toggleMute}
+            onToggleMusic={toggleMusic}
+          />
+          <VirtualControls
+            boostPct={boostPct}
+            onMove={handleVirtualMove}
+            onBoost={handleVirtualBoost}
+            onOpenGarage={openGarage}
+            onToggleCamera={toggleCamera}
+          />
+        </>
+      )}
+
+      {/* Garage / Workshop Modal */}
+      {gameState === 'garage' && (
+        <GarageModal
+          upgrades={upgrades}
+          coins={coins}
+          customization={customization}
+          onUpgrade={handleUpgrade}
+          onUpdateCustomization={handleUpdateCustomization}
+          onClose={closeGarage}
+        />
+      )}
+
+      {/* Pause Menu Modal */}
+      {gameState === 'paused' && (
+        <PauseModal
+          onResume={resumeGame}
+          onRestart={restartCurrentMission}
+          onReturnTitle={returnToTitle}
+          onOpenLeaderboard={openLeaderboard}
+          isMuted={isMuted}
+          isMusicEnabled={isMusicEnabled}
+          onToggleMute={toggleMute}
+          onToggleMusic={toggleMusic}
+        />
+      )}
+
+      {/* Victory Celebration Modal */}
+      {gameState === 'victory' && completedMission && (
+        <VictoryModal
+          mission={completedMission}
+          clearancePct={clearancePct}
+          rewardCoins={completedMission.rewardCoins}
+          currentScore={currentScore}
+          maxCombo={combo}
+          timeSeconds={engineRef.current ? Math.round(engineRef.current.missionElapsedSeconds) : 60}
+          onNextMission={handleNextMission}
+          onContinuePlowing={handleContinuePlowing}
+          onOpenLeaderboard={openLeaderboard}
+        />
+      )}
+
+      {/* Leaderboard & Snow Hero Rankings Modal */}
+      {gameState === 'leaderboard' && (
+        <LeaderboardModal
+          currentScore={currentScore}
+          onClose={closeLeaderboard}
+        />
+      )}
+    </div>
+  );
+}
