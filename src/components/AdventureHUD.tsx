@@ -73,7 +73,7 @@ export const AdventureHUD: React.FC<AdventureHUDProps> = ({ engineRef, visible }
         )}
       </div>
 
-      <div className="pointer-events-auto absolute bottom-5 left-3 right-3 flex items-end justify-between gap-3 sm:left-auto sm:right-5 sm:w-[420px]">
+      <div className="pointer-events-auto absolute bottom-28 left-3 right-3 flex items-end justify-between gap-3 sm:left-auto sm:right-5 sm:w-[420px]">
         <button
           onPointerDown={() => run('rescue')}
           className="rounded-2xl border border-emerald-300/25 bg-emerald-400/15 px-4 py-3 text-xs font-black text-emerald-100 shadow-xl backdrop-blur-md active:scale-95"
