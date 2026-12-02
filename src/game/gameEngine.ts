@@ -19,6 +19,7 @@ import { FloatingText, GameMode, Mission, ObstacleType, TimeOfDay, VehicleUpgrad
 import { haptics } from './haptics';
 import { updateChallengeProgress } from './dailyChallenges';
 import { CareerManager } from './achievements';
+import { AdventureSystem } from './adventureSystem';
 
 export interface EnvironmentalObstacleItem {
   id: string;
@@ -61,6 +62,7 @@ export class GameEngine {
   public snowSim: SnowSimulation;
   public particles: ParticleSystem;
   public callbacks: GameEngineCallbacks;
+  public adventure: AdventureSystem | null = null;
 
   // Player Vehicle
   public plowMesh: THREE.Group | null = null;
@@ -718,6 +720,11 @@ export class GameEngine {
       this.keys[e.key.toLowerCase()] = true;
       soundManager.ensureRunning();
 
+      if (e.key === 'z' || e.key === 'Z') this.adventure?.attack();
+      if (e.key === 'x' || e.key === 'X') this.adventure?.throwSnowball();
+      if (e.key === 'c' || e.key === 'C') this.adventure?.special();
+      if (e.key === 'v' || e.key === 'V') this.adventure?.rescueNearest();
+
       if (e.key === ' ' || e.code === 'Space') {
         // Prevent default browser scroll
         e.preventDefault();
@@ -1175,10 +1182,15 @@ export class GameEngine {
     // 9. Camera Follow (Smooth Exponential Damping)
     this.updateCamera(dt);
 
-    // 10. Check mission goals
+    // 10. Check classic plowing mission goals
     this.checkMissions();
 
-    // 11. Notify UI callbacks
+    // 11. Open-world adventure layer: enemies, rescues, story missions, Frost King
+    if (this.adventure) {
+      this.adventure.update(dt);
+    }
+
+    // 12. Notify UI callbacks
     const kmh = Math.round(Math.abs(this.playerSpeed) * 3.6);
     this.callbacks.onSpeedUpdate(kmh, Math.round(this.boostGauge));
     this.callbacks.onScoreUpdate(
@@ -1435,6 +1447,23 @@ export class GameEngine {
     this.isPaused = false;
     soundManager.ensureRunning();
     soundManager.playVictoryFanfare();
+
+    if (!this.adventure) {
+      this.adventure = new AdventureSystem(
+        this.scene,
+        () => ({ x: this.playerX, z: this.playerZ, angle: this.playerAngle }),
+        (text, color = '#f8fafc', scale = 1) => this.triggerFloatingText(text, color, scale),
+        (reward) => {
+          this.coins += reward;
+          CareerManager.addStat('totalRescues', reward > 100 ? 1 : 0);
+        },
+        (index) => {
+          if (index === 3) {
+            this.triggerFloatingText('🌤️ Frostpine can breathe again!', '#4ade80', 1.5);
+          }
+        }
+      );
+    }
   }
 
   public resetLevel() {
@@ -1459,6 +1488,7 @@ export class GameEngine {
       forecast: this.buildForecast('flurries', 45),
     };
     this.hasWarnedUpcomingBlizzard = false;
+    if (this.adventure) this.adventure.reset();
   }
 
   public nextMission() {
@@ -1472,6 +1502,7 @@ export class GameEngine {
     }
     window.removeEventListener('resize', this.onWindowResize);
     this.particles.dispose();
+    this.adventure?.dispose();
     this.renderer.dispose();
     soundManager.destroy();
   }
