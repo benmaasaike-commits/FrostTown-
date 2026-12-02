@@ -198,6 +198,7 @@ export class AdventureSystem {
   private onFloat: (text: string, color?: string, scale?: number) => void;
   private onReward: (coins: number) => void;
   private onMissionComplete: (index: number) => void;
+  private onPlayerDefeated: () => void;
 
   private enemies: Enemy[] = [];
   private projectiles: Projectile[] = [];
@@ -214,13 +215,15 @@ export class AdventureSystem {
     getPlayer: () => { x: number; z: number; angle: number },
     onFloat: (text: string, color?: string, scale?: number) => void,
     onReward: (coins: number) => void,
-    onMissionComplete: (index: number) => void
+    onMissionComplete: (index: number) => void,
+    onPlayerDefeated: () => void = () => {}
   ) {
     this.scene = scene;
     this.getPlayer = getPlayer;
     this.onFloat = onFloat;
     this.onReward = onReward;
     this.onMissionComplete = onMissionComplete;
+    this.onPlayerDefeated = onPlayerDefeated;
     this.buildRescueHouses();
     this.spawnWave();
   }
@@ -329,9 +332,10 @@ export class AdventureSystem {
           this.playerHitCooldown = 1.0;
           this.onFloat(e.kind === 'frostKing' ? `❄️ FROST BLAST! -${dmg}` : `💥 -${dmg} HP`, '#fda4af', 1.0);
           if (this.state.playerHealth <= 0) {
-            this.state.playerHealth = 55;
+            this.state.playerHealth = 0;
             this.onReward(-50);
             this.onFloat('💫 KNOCKED OUT! -50 🪙', '#f87171', 1.25);
+            this.onPlayerDefeated();
           }
         }
       } else {
