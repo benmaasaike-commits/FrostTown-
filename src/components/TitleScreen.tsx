@@ -179,18 +179,18 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({
         >
           <div className="inline-flex items-center gap-2 px-3 py-1 rounded-xl bg-sky-500/15 border border-sky-400/30 text-sky-200 text-xs font-bold uppercase tracking-wider mb-2.5 w-fit">
             <span className="w-2 h-2 rounded-full bg-sky-400 animate-pulse"></span>
-            Cozy 3D Isometric Simulator • Mobile Optimized
+            Open-World Snow Adventure • Mobile First
           </div>
 
           <h1 className="text-4xl sm:text-6xl font-black tracking-tight text-white drop-shadow-md">
             FROSTPINE
-            <span className="block text-3xl sm:text-5xl text-transparent bg-clip-text bg-gradient-to-r from-sky-300 via-amber-300 to-amber-500 font-extrabold">
-              SNOWPLOW
+            <span className="block text-3xl sm:text-5xl text-transparent bg-clip-text bg-gradient-to-r from-sky-300 via-cyan-300 to-cyan-500 font-extrabold">
+              RISE OF THE FROST KING
             </span>
           </h1>
 
           <p className="mt-2.5 text-slate-300 text-xs sm:text-sm font-normal leading-relaxed max-w-md drop-shadow">
-            Clear dynamic accumulating snowdrifts and survive sudden blizzards in a peaceful winter hamlet. Power up your plow blade, build combo streaks, and rise up the Snow Hero rankings!
+            Explore a frozen open world, fight Snowmen and Abominable Bigfoots, rescue trapped neighbors, complete story missions, and uncover the monster behind the endless winter. The Frost King is waiting.
           </p>
 
           {/* Snow Hero Status Box */}
@@ -218,7 +218,7 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({
               <svg className="w-5 h-5 text-slate-950" viewBox="0 0 24 24" fill="currentColor">
                 <path d="M8 5v14l11-7z" />
               </svg>
-              <span>Start Village Contracts</span>
+              <span>Enter Frostpine</span>
             </button>
 
             <button
@@ -229,7 +229,7 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({
                 <circle cx="12" cy="12" r="10" />
                 <path d="M12 6v6l4 2" />
               </svg>
-              <span>Zen Free Plow</span>
+              <span>Free Roam</span>
             </button>
           </div>
         </div>
