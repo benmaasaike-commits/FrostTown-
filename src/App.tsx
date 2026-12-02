@@ -84,10 +84,6 @@ export default function App() {
     return () => window.clearInterval(timer);
   }, [engineReady]);
 
-  useEffect(() => {
-    soundManager.setMuted(initialSave.settings.isMuted);
-    soundManager.setMusicEnabled(initialSave.settings.musicEnabled);
-  }, [initialSave.settings.isMuted, initialSave.settings.musicEnabled]);
 
   // Engine callbacks
   const onScoreUpdate = useCallback(
