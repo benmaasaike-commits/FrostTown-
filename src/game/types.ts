@@ -4,6 +4,15 @@ export type GameState = 'title' | 'playing' | 'paused' | 'garage' | 'victory' | 
 
 export type TimeOfDay = 'morning' | 'sunset' | 'night';
 
+export type DistrictId = 'village' | 'forest' | 'lake' | 'mountain' | 'domain';
+
+export interface DistrictInfo {
+  id: DistrictId;
+  name: string;
+  subtitle: string;
+  accentColor: string;
+}
+
 export type WeatherType = 'clear' | 'flurries' | 'steady' | 'blizzard';
 
 export interface WeatherForecastItem {
