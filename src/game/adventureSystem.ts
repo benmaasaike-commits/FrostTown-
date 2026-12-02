@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { createCozyCottage } from './proceduralModels';
-import { ENEMY_STATS, GAMEPLAY_CONFIG, GLEE_BRAND, RESCUE_HOUSES, MISSION_CONFIGS } from './gameConfig';
+import { ENEMY_STATS, GAMEPLAY_CONFIG, RESCUE_HOUSES, MISSION_CONFIGS } from './gameConfig';
+import { loadSaveData, updateSaveData } from './persistence';
 
 export type AdventureEnemyKind = 'snowman' | 'bigfoot' | 'frostKing';
 
@@ -225,7 +226,35 @@ export class AdventureSystem {
     this.onMissionComplete = onMissionComplete;
     this.onPlayerDefeated = onPlayerDefeated;
     this.buildRescueHouses();
+    this.restoreSavedProgress();
     this.spawnWave();
+  }
+
+  private restoreSavedProgress() {
+    const saved = loadSaveData().story;
+    this.state.missionIndex = Math.max(0, Math.min(3, saved.missionIndex));
+    this.state.bossDefeated = Boolean(saved.bossDefeated);
+    for (const house of this.houses) {
+      if (saved.rescuedHouseIds.includes(house.id)) {
+        house.rescued = true;
+        this.state.rescuedNeighbors += 1;
+      }
+    }
+    if (this.state.missionIndex > 0) {
+      const mission = MISSION_CONFIGS[Math.min(this.state.missionIndex, MISSION_CONFIGS.length - 1)];
+      this.state.missionTitle = mission.title;
+      this.state.objective = mission.description;
+    }
+  }
+
+  private persistStory() {
+    updateSaveData({
+      story: {
+        missionIndex: this.state.missionIndex,
+        rescuedHouseIds: this.houses.filter((house) => house.rescued).map((house) => house.id),
+        bossDefeated: this.state.bossDefeated,
+      },
+    });
   }
 
   private buildRescueHouses() {
@@ -526,6 +555,7 @@ export class AdventureSystem {
     });
 
     this.state.rescuedNeighbors++;
+    this.persistStory();
     this.onReward(GAMEPLAY_CONFIG.rescueRewardCoins);
     this.onFloat(`❤️ ${target.name} rescued! +${GAMEPLAY_CONFIG.rescueRewardCoins} 🪙`, '#4ade80', 1.15);
     this.state.storyBeat =
@@ -564,6 +594,7 @@ export class AdventureSystem {
       if (enemy.kind === 'frostKing') {
         this.state.bossVisible = false;
         this.state.bossDefeated = true;
+        this.persistStory();
         this.state.storyBeat = 'The Frost King shatters. Spring light returns to Frostpine.';
         this.onFloat('👑 THE FROST KING HAS FALLEN!', '#fde68a', 1.6);
       } else {
@@ -597,6 +628,7 @@ export class AdventureSystem {
   private completeMission(index: number, title: string, objective: string, storyBeat: string) {
     if (this.state.missionIndex >= index) return;
     this.state.missionIndex = index;
+    this.persistStory();
     this.state.missionTitle = title;
     this.state.objective = objective;
     this.state.storyBeat = storyBeat;
