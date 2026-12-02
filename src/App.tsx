@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { soundManager } from './audio/synthAudio';
+import { AdventureHUD } from './components/AdventureHUD';
 import { GameCanvas } from './components/GameCanvas';
 import { GarageModal } from './components/GarageModal';
 import { HUD } from './components/HUD';
@@ -386,6 +387,7 @@ export default function App() {
             onOpenGarage={openGarage}
             onToggleCamera={toggleCamera}
           />
+          <AdventureHUD engineRef={engineRef} visible={gameState === 'playing'} />
         </>
       )}
 
