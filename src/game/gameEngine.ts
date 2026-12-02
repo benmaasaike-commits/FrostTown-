@@ -49,6 +49,7 @@ export interface GameEngineCallbacks {
   onFloatingText: (item: FloatingText) => void;
   onSpeedUpdate: (speedKmH: number, boostPct: number) => void;
   onWeatherUpdate: (weather: WeatherState) => void;
+  onAdventureDefeat?: () => void;
 }
 
 export class GameEngine {
@@ -1469,6 +1470,10 @@ export class GameEngine {
           if (index === 3) {
             this.triggerFloatingText('🌤️ Frostpine can breathe again!', '#4ade80', 1.5);
           }
+        },
+        () => {
+          this.isPaused = true;
+          this.callbacks.onAdventureDefeat?.();
         }
       );
     }
@@ -1502,6 +1507,17 @@ export class GameEngine {
   public nextMission() {
     this.currentMissionIndex = (this.currentMissionIndex + 1) % this.missions.length;
     this.resetLevel();
+  }
+
+  public respawnAtVillage() {
+    this.playerX = 0;
+    this.playerZ = 12;
+    this.playerAngle = 0;
+    this.playerSpeed = 0;
+    this.boostGauge = 100;
+    this.isPaused = false;
+    this.isTitleScreen = false;
+    this.adventure?.reset();
   }
 
   public dispose() {
