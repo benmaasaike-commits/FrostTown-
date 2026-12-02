@@ -264,6 +264,7 @@ export default function App() {
     engineRef.current.coins -= cost;
     engineRef.current.rebuildPlayerPlow();
 
+    updateSaveData({ coins: engineRef.current.coins, upgrades: { ...engineRef.current.upgrades } });
     CareerManager.addStat('upgradesPurchased', 1);
     setCoins(engineRef.current.coins);
     setUpgrades({ ...engineRef.current.upgrades });
@@ -278,6 +279,7 @@ export default function App() {
       engineRef.current.vehicleColorTheme = custom.colorIndex;
     }
     engineRef.current.rebuildPlayerPlow();
+    updateSaveData({ customization: updated });
   };
 
   const handleNextMission = () => {
@@ -307,6 +309,7 @@ export default function App() {
       if (engineRef.current) {
         engineRef.current.coins = next;
       }
+      updateSaveData({ coins: next });
       return next;
     });
   };
@@ -317,6 +320,7 @@ export default function App() {
     const next = order[(order.indexOf(timeOfDay) + 1) % order.length];
     engineRef.current.setTimeOfDay(next);
     setTimeOfDay(next);
+    updateSaveData({ settings: { ...loadSaveData().settings, timeOfDay: next } });
   };
 
   const toggleCamera = () => {
@@ -325,16 +329,19 @@ export default function App() {
     const next = modes[(modes.indexOf(cameraView) + 1) % modes.length];
     engineRef.current.cameraViewMode = next;
     setCameraView(next);
+    updateSaveData({ settings: { ...loadSaveData().settings, cameraView: next } });
   };
 
   const toggleMute = () => {
     const muted = soundManager.toggleMute();
     setIsMuted(muted);
+    updateSaveData({ settings: { ...loadSaveData().settings, isMuted: muted } });
   };
 
   const toggleMusic = () => {
     const enabled = soundManager.toggleMusic();
     setIsMusicEnabled(enabled);
+    updateSaveData({ settings: { ...loadSaveData().settings, musicEnabled: enabled } });
   };
 
   const handleVirtualMove = (forward: number, steer: number) => {
@@ -352,7 +359,8 @@ export default function App() {
 
   return (
     <div className="relative w-screen h-screen overflow-hidden bg-slate-950 font-sans text-slate-100 select-none">
-      {!bootComplete && <GleeLoadingScreen brand={GLEE_BRAND} progress={bootProgress} />}\n      <MobileOrientationGate visible={mobile && gameState === 'playing'} />
+      {!bootComplete && <GleeLoadingScreen brand={GLEE_BRAND} progress={bootProgress} />}
+      <MobileOrientationGate visible={mobile && gameState === 'playing'} />
       {/* 3D Scene Viewport */}
       <GameCanvas
         callbacks={{
