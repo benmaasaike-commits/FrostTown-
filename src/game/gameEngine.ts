@@ -722,7 +722,7 @@ export class GameEngine {
 
       if (e.key === 'z' || e.key === 'Z') this.adventure?.attack();
       if (e.key === 'x' || e.key === 'X') this.adventure?.throwSnowball();
-      if (e.key === 'c' || e.key === 'C') this.adventure?.special();
+      if (e.key === 'b' || e.key === 'B') this.adventure?.special();
       if (e.key === 'v' || e.key === 'V') this.adventure?.rescueNearest();
 
       if (e.key === ' ' || e.code === 'Space') {
@@ -1182,8 +1182,8 @@ export class GameEngine {
     // 9. Camera Follow (Smooth Exponential Damping)
     this.updateCamera(dt);
 
-    // 10. Check classic plowing mission goals
-    this.checkMissions();
+    // 10. The new open-world adventure owns campaign progression.
+    if (!this.adventure) this.checkMissions();
 
     // 11. Open-world adventure layer: enemies, rescues, story missions, Frost King
     if (this.adventure) {
@@ -1454,8 +1454,7 @@ export class GameEngine {
         () => ({ x: this.playerX, z: this.playerZ, angle: this.playerAngle }),
         (text, color = '#f8fafc', scale = 1) => this.triggerFloatingText(text, color, scale),
         (reward) => {
-          this.coins += reward;
-          CareerManager.addStat('totalRescues', reward > 100 ? 1 : 0);
+          this.coins = Math.max(0, this.coins + reward);
         },
         (index) => {
           if (index === 3) {
