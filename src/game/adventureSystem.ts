@@ -53,6 +53,7 @@ export interface AdventureState {
   bossHealth: number;
   bossMaxHealth: number;
   bossDefeated: boolean;
+  playerHealth: number;
 }
 
 const clamp = (v: number, min: number, max: number) => Math.max(min, Math.min(max, v));
@@ -188,6 +189,7 @@ export class AdventureSystem {
     bossHealth: 0,
     bossMaxHealth: 0,
     bossDefeated: false,
+    playerHealth: 100,
   };
 
   private scene: THREE.Scene;
@@ -202,6 +204,7 @@ export class AdventureSystem {
   private attackCooldown = 0;
   private specialCooldown = 0;
   private storyCooldown = 0;
+  private playerHitCooldown = 0;
   private kingSpawned = false;
   private nextEnemyId = 0;
 
@@ -285,6 +288,10 @@ export class AdventureSystem {
     this.attackCooldown = Math.max(0, this.attackCooldown - dt);
     this.specialCooldown = Math.max(0, this.specialCooldown - dt);
     this.storyCooldown = Math.max(0, this.storyCooldown - dt);
+    this.playerHitCooldown = Math.max(0, this.playerHitCooldown - dt);
+    if (this.playerHitCooldown === 0 && this.state.playerHealth < 100) {
+      this.state.playerHealth = Math.min(100, this.state.playerHealth + dt * 5);
+    }
 
     this.updateEnemies(dt);
     this.updateProjectiles(dt);
@@ -327,7 +334,14 @@ export class AdventureSystem {
         } else if (e.attackCooldown <= 0) {
           e.attackCooldown = e.kind === 'snowman' ? 1.35 : e.kind === 'bigfoot' ? 1.8 : 1.1;
           const dmg = e.kind === 'snowman' ? 4 : e.kind === 'bigfoot' ? 10 : 18;
-          this.onFloat(e.kind === 'frostKing' ? '❄️ FROST BLAST!' : `💥 -${dmg} HP`, '#fda4af', 1.0);
+          this.state.playerHealth = Math.max(0, this.state.playerHealth - dmg);
+          this.playerHitCooldown = 1.0;
+          this.onFloat(e.kind === 'frostKing' ? `❄️ FROST BLAST! -${dmg}` : `💥 -${dmg} HP`, '#fda4af', 1.0);
+          if (this.state.playerHealth <= 0) {
+            this.state.playerHealth = 55;
+            this.onReward(-50);
+            this.onFloat('💫 KNOCKED OUT! -50 🪙', '#f87171', 1.25);
+          }
         }
       } else {
         const t = performance.now() * 0.00045 + e.wanderPhase;
@@ -636,6 +650,7 @@ export class AdventureSystem {
     this.state.bossHealth = 0;
     this.state.bossMaxHealth = 0;
     this.state.bossDefeated = false;
+    this.state.playerHealth = 100;
     this.kingSpawned = false;
     this.spawnWave();
   }
