@@ -21,6 +21,7 @@ import { updateChallengeProgress } from './dailyChallenges';
 import { CareerManager } from './achievements';
 import { AdventureSystem } from './adventureSystem';
 import { getMobileProfile } from './mobile';
+import { MISSION_CONFIGS } from './gameConfig';
 
 export interface EnvironmentalObstacleItem {
   id: string;
@@ -142,42 +143,7 @@ export class GameEngine {
   // Game Progress
   public gameMode: GameMode = 'campaign';
   public currentMissionIndex = 0;
-  public missions: Mission[] = [
-    {
-      id: 'm1',
-      title: 'Main Avenue Morning Rush',
-      district: 'Village Square',
-      description: 'Clear at least 45% of the snow on Main Avenue to let the school bus pass!',
-      targetClearPercentage: 45,
-      rewardCoins: 250,
-    },
-    {
-      id: 'm2',
-      title: 'North-East Cottage Rescue',
-      district: 'Pine Haven',
-      description: 'Plow the residential lane to 65% and unbury 2 stranded snowmen!',
-      targetClearPercentage: 65,
-      targetBuryPoints: 2,
-      rewardCoins: 450,
-    },
-    {
-      id: 'm3',
-      title: 'Lakeside Vintage Buggy',
-      district: 'Frozen Pond',
-      description: 'Clear the ice loop road to 75% and unbury the vintage teal buggy!',
-      targetClearPercentage: 75,
-      targetBuryPoints: 1,
-      rewardCoins: 700,
-    },
-    {
-      id: 'm4',
-      title: 'Grand Winter Festival Clean Sweep',
-      district: 'Whole Village',
-      description: 'Clear 85% of all Frostpine Village streets and alleys for the holiday parade!',
-      targetClearPercentage: 85,
-      rewardCoins: 1200,
-    },
-  ];
+  public missions: Mission[] = MISSION_CONFIGS.map((mission) => ({ ...mission }));
 
   public coins = 150;
   public comboStreak = 0;
