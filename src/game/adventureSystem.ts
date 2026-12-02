@@ -618,6 +618,28 @@ export class AdventureSystem {
     return { ...this.state };
   }
 
+  public reset() {
+    this.enemies.forEach(e => this.scene.remove(e.mesh));
+    this.projectiles.forEach(p => this.scene.remove(p.mesh));
+    this.enemies = [];
+    this.projectiles = [];
+    this.houses.forEach(h => { h.rescued = false; h.mesh.visible = true; });
+    this.state.missionIndex = 0;
+    this.state.missionTitle = 'The Frozen Village';
+    this.state.objective = 'Rescue 2 neighbors and defeat 5 Snowmen.';
+    this.state.storyBeat = 'Frostpine is under unnatural winter. Someone is controlling the storm.';
+    this.state.defeatedSnowmen = 0;
+    this.state.defeatedBigfoots = 0;
+    this.state.rescuedNeighbors = 0;
+    this.state.enemiesAlive = 0;
+    this.state.bossVisible = false;
+    this.state.bossHealth = 0;
+    this.state.bossMaxHealth = 0;
+    this.state.bossDefeated = false;
+    this.kingSpawned = false;
+    this.spawnWave();
+  }
+
   public dispose() {
     this.enemies.forEach(e => {
       e.mesh.traverse(obj => {
