@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { createCozyCottage } from './proceduralModels';
+import { ENEMY_STATS, GAMEPLAY_CONFIG, GLEE_BRAND, RESCUE_HOUSES, MISSION_CONFIGS } from './gameConfig';
 
 export type AdventureEnemyKind = 'snowman' | 'bigfoot' | 'frostKing';
 
@@ -183,13 +184,13 @@ export class AdventureSystem {
     defeatedSnowmen: 0,
     defeatedBigfoots: 0,
     rescuedNeighbors: 0,
-    totalNeighbors: 5,
+    totalNeighbors: RESCUE_HOUSES.length,
     enemiesAlive: 0,
     bossVisible: false,
     bossHealth: 0,
     bossMaxHealth: 0,
     bossDefeated: false,
-    playerHealth: 100,
+    playerHealth: GAMEPLAY_CONFIG.baseHealth,
   };
 
   private scene: THREE.Scene;
@@ -225,27 +226,20 @@ export class AdventureSystem {
   }
 
   private buildRescueHouses() {
-    const defs = [
-      { x: -18, z: 18, name: 'Miller Family' },
-      { x: 19, z: 17, name: 'Pine Cottage' },
-      { x: -20, z: -18, name: 'Lakeside Cabin' },
-      { x: 18, z: -20, name: 'Old Ranger House' },
-      { x: 0, z: 37, name: 'School House' },
-    ];
-
-    defs.forEach((d, i) => {
+    RESCUE_HOUSES.slice(0, 6).forEach((d, i) => {
       const mesh = createCozyCottage(i % 3);
       mesh.position.set(d.x, 0, d.z);
       mesh.scale.setScalar(0.95);
       this.scene.add(mesh);
-      this.houses.push({ id: `house_${i}`, mesh, x: d.x, z: d.z, rescued: false, name: d.name });
+      this.houses.push({ id: d.id, mesh, x: d.x, z: d.z, rescued: false, name: d.name });
     });
   }
 
   private spawnEnemy(kind: AdventureEnemyKind, x: number, z: number) {
     const mesh = kind === 'snowman' ? makeSnowman() : kind === 'bigfoot' ? makeBigfoot() : makeFrostKing();
-    const hp = kind === 'snowman' ? 35 : kind === 'bigfoot' ? 160 : 1400;
-    const scale = kind === 'snowman' ? 0.85 : kind === 'bigfoot' ? 1.0 : 1.0;
+    const stats = ENEMY_STATS[kind];
+    const hp = stats.hp;
+    const scale = stats.scale;
     mesh.scale.setScalar(scale);
     mesh.position.set(x, 0, z);
     this.scene.add(mesh);
@@ -275,11 +269,8 @@ export class AdventureSystem {
   }
 
   private spawnWave() {
-    const positions = [
-      [-8, 12], [9, 11], [-12, 3], [13, 2], [-9, -11], [12, -10],
-      [-30, 13], [30, -12], [-31, -22], [28, 23],
-    ];
-    positions.slice(0, 8).forEach(p => this.spawnEnemy('snowman', p[0], p[1]));
+    const positions = [[-8,12],[9,11],[-12,3],[13,-8],[-9,-11],[12,-10],[-30,13],[30,-12]];
+    positions.forEach((p) => this.spawnEnemy('snowman', p[0], p[1]));
     this.spawnEnemy('bigfoot', -30, -6);
     this.spawnEnemy('bigfoot', 30, 7);
   }
@@ -290,7 +281,7 @@ export class AdventureSystem {
     this.storyCooldown = Math.max(0, this.storyCooldown - dt);
     this.playerHitCooldown = Math.max(0, this.playerHitCooldown - dt);
     if (this.playerHitCooldown === 0 && this.state.playerHealth < 100) {
-      this.state.playerHealth = Math.min(100, this.state.playerHealth + dt * 5);
+      this.state.playerHealth = Math.min(GAMEPLAY_CONFIG.baseHealth, this.state.playerHealth + dt * 5);
     }
 
     this.updateEnemies(dt);
@@ -510,13 +501,13 @@ export class AdventureSystem {
 
   public rescueNearest() {
     const p = this.getPlayer();
-    const target = this.houses.find(h => !h.rescued && Math.hypot(h.x - p.x, h.z - p.z) < 5.5);
+    const target = this.houses.find(h => !h.rescued && Math.hypot(h.x - p.x, h.z - p.z) < GAMEPLAY_CONFIG.rescueDistance);
     if (!target) {
       this.onFloat('🏠 Find a house with trapped neighbors!', '#fde68a', 0.95);
       return false;
     }
 
-    const nearbyHostiles = this.enemies.some(e => !e.dead && Math.hypot(e.x - target.x, e.z - target.z) < 5.5);
+    const nearbyHostiles = this.enemies.some(e => !e.dead && Math.hypot(e.x - target.x, e.z - target.z) < GAMEPLAY_CONFIG.rescueEnemyDistance);
     if (nearbyHostiles) {
       this.onFloat('⚠️ Clear the Snowmen around the house first!', '#fb7185', 0.95);
       return false;
@@ -531,8 +522,8 @@ export class AdventureSystem {
     });
 
     this.state.rescuedNeighbors++;
-    this.onReward(75);
-    this.onFloat(`❤️ ${target.name} rescued! +75 🪙`, '#4ade80', 1.15);
+    this.onReward(GAMEPLAY_CONFIG.rescueRewardCoins);
+    this.onFloat(`❤️ ${target.name} rescued! +${GAMEPLAY_CONFIG.rescueRewardCoins} 🪙`, '#4ade80', 1.15);
     this.state.storyBeat =
       this.state.rescuedNeighbors >= 3
         ? 'The neighbors whisper about a giant ice cube beyond the mountain.'
@@ -560,7 +551,7 @@ export class AdventureSystem {
     if (enemy.health <= 0) {
       enemy.dead = true;
       enemy.mesh.visible = false;
-      const reward = enemy.kind === 'snowman' ? 30 : enemy.kind === 'bigfoot' ? 180 : 2000;
+      const reward = enemy.kind === 'snowman' ? GAMEPLAY_CONFIG.snowmanRewardCoins : enemy.kind === 'bigfoot' ? GAMEPLAY_CONFIG.bigfootRewardCoins : GAMEPLAY_CONFIG.frostKingRewardCoins;
       this.onReward(reward);
 
       if (enemy.kind === 'snowman') this.state.defeatedSnowmen++;
@@ -572,7 +563,7 @@ export class AdventureSystem {
         this.state.storyBeat = 'The Frost King shatters. Spring light returns to Frostpine.';
         this.onFloat('👑 THE FROST KING HAS FALLEN!', '#fde68a', 1.6);
       } else {
-        this.onFloat(enemy.kind === 'bigfoot' ? '💥 BIGFOOT DOWN! +180 🪙' : '☃️ Snowman defeated! +30 🪙', '#f8fafc', 1.0);
+        this.onFloat(enemy.kind === 'bigfoot' ? `💥 BIGFOOT DOWN! +${GAMEPLAY_CONFIG.bigfootRewardCoins} 🪙` : `☃️ Snowman defeated! +${GAMEPLAY_CONFIG.snowmanRewardCoins} 🪙`, '#f8fafc', 1.0);
       }
     }
   }
@@ -591,30 +582,11 @@ export class AdventureSystem {
 
   private tryAdvanceMission() {
     if (this.state.missionIndex === 0 && this.state.rescuedNeighbors >= 2 && this.state.defeatedSnowmen >= 5) {
-      this.completeMission(
-        1,
-        'Into the Wild',
-        'Defeat 2 Abominable Bigfoots and rescue 1 more neighbor.',
-        'The Snowmen were only foot soldiers. Something much bigger stalks the forest.'
-      );
+      this.completeMission(1, MISSION_CONFIGS[1].title, MISSION_CONFIGS[1].description, 'The Snowmen were only foot soldiers. Something much bigger stalks the forest.');
     } else if (this.state.missionIndex === 1 && this.state.defeatedBigfoots >= 2 && this.state.rescuedNeighbors >= 3) {
-      this.completeMission(
-        2,
-        'The Frozen Mountain',
-        'Rescue 1 final neighbor and reach the mountain.',
-        'The storm has a ruler. A colossal living ice cube sleeps beyond the ridge.'
-      );
-    } else if (
-      this.state.missionIndex === 2 &&
-      this.state.rescuedNeighbors >= 4 &&
-      this.state.bossDefeated
-    ) {
-      this.completeMission(
-        3,
-        'A Warm Dawn',
-        'Return to Frostpine Village.',
-        'The eternal winter is broken. The village has a future again.'
-      );
+      this.completeMission(2, MISSION_CONFIGS[2].title, MISSION_CONFIGS[2].description, 'The storm has a ruler. A colossal living ice cube sleeps beyond the mountain.');
+    } else if (this.state.missionIndex === 2 && this.state.rescuedNeighbors >= 4 && this.state.bossDefeated) {
+      this.completeMission(3, MISSION_CONFIGS[5].title, MISSION_CONFIGS[5].description, 'The eternal winter is broken. Frostpine has a future again.');
     }
   }
 
@@ -639,8 +611,8 @@ export class AdventureSystem {
     this.projectiles = [];
     this.houses.forEach(h => { h.rescued = false; h.mesh.visible = true; });
     this.state.missionIndex = 0;
-    this.state.missionTitle = 'The Frozen Village';
-    this.state.objective = 'Rescue 2 neighbors and defeat 5 Snowmen.';
+    this.state.missionTitle = MISSION_CONFIGS[0].title;
+    this.state.objective = MISSION_CONFIGS[0].description;
     this.state.storyBeat = 'Frostpine is under unnatural winter. Someone is controlling the storm.';
     this.state.defeatedSnowmen = 0;
     this.state.defeatedBigfoots = 0;
