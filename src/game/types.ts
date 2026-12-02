@@ -1,6 +1,6 @@
 export type GameMode = 'campaign' | 'zen';
 
-export type GameState = 'title' | 'playing' | 'paused' | 'garage' | 'victory' | 'leaderboard';
+export type GameState = 'title' | 'playing' | 'paused' | 'garage' | 'victory' | 'defeat' | 'leaderboard';
 
 export type TimeOfDay = 'morning' | 'sunset' | 'night';
 
@@ -116,3 +116,26 @@ export interface EnvironmentalObstacleData {
   isMelted?: boolean;
 }
 
+
+export interface StorySaveProgress {
+  missionIndex: number;
+  rescuedHouseIds: string[];
+  bossDefeated: boolean;
+}
+
+export interface GameSettingsSave {
+  isMuted: boolean;
+  musicEnabled: boolean;
+  hapticsEnabled: boolean;
+  cameraView: 'iso' | 'chase' | 'top';
+  timeOfDay: TimeOfDay;
+}
+
+export interface PersistentSaveData {
+  version: number;
+  coins: number;
+  upgrades: VehicleUpgrades;
+  customization: VisualCustomization;
+  story: StorySaveProgress;
+  settings: GameSettingsSave;
+}
