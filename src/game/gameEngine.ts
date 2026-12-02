@@ -22,6 +22,7 @@ import { CareerManager } from './achievements';
 import { AdventureSystem } from './adventureSystem';
 import { getMobileProfile } from './mobile';
 import { MISSION_CONFIGS } from './gameConfig';
+import { updateSaveData } from './persistence';
 
 export interface EnvironmentalObstacleItem {
   id: string;
@@ -1431,6 +1432,7 @@ export class GameEngine {
         (text, color = '#f8fafc', scale = 1) => this.triggerFloatingText(text, color, scale),
         (reward) => {
           this.coins = Math.max(0, this.coins + reward);
+          updateSaveData({ coins: this.coins });
         },
         (index) => {
           if (index === 3) {
