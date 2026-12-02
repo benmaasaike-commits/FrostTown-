@@ -11,6 +11,8 @@ import {
 import { haptics } from '../game/haptics';
 import { getLeaderboard, getSnowHeroTitle, getStoredPlayerName } from '../game/leaderboard';
 import { GameMode } from '../game/types';
+import { GLEE_BRAND, RESCUE_HOUSES } from '../game/gameConfig';
+import { PWAInstallButton } from './PWAControls';
 
 interface TitleScreenProps {
   onStartGame: (mode: GameMode) => void;
