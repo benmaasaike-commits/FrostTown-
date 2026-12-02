@@ -109,7 +109,7 @@ export const VirtualControls: React.FC<VirtualControlsProps> = ({
   return (
     <div className="absolute inset-0 pointer-events-none z-20 select-none touch-none">
       {/* LEFT THUMB ZONE: Virtual Analog Joystick */}
-      <div className="absolute bottom-6 left-5 sm:left-8 pointer-events-auto">
+      <div className="absolute bottom-6 left-5 sm:left-8 safe-bottom pointer-events-auto">
         <div
           className={`relative w-28 h-28 sm:w-32 sm:h-32 rounded-full border-2 transition-colors flex items-center justify-center touch-none shadow-2xl ${
             isDragging
@@ -129,7 +129,7 @@ export const VirtualControls: React.FC<VirtualControlsProps> = ({
 
           {/* Inner Analog Stick Knob */}
           <div
-            className={`w-13 h-13 sm:w-15 sm:h-15 rounded-full flex items-center justify-center font-black text-slate-950 shadow-xl border-2 transition-transform duration-75 ${
+            className={`w-14 h-14 sm:w-16 sm:h-16 rounded-full flex items-center justify-center font-black text-slate-950 shadow-xl border-2 transition-transform duration-75 ${
               isDragging
                 ? 'bg-gradient-to-br from-amber-400 to-amber-500 border-amber-200 scale-105'
                 : 'bg-gradient-to-br from-amber-500 to-amber-600 border-amber-300'
@@ -149,7 +149,7 @@ export const VirtualControls: React.FC<VirtualControlsProps> = ({
       </div>
 
       {/* RIGHT THUMB ZONE: Tactile Action Cluster */}
-      <div className="absolute bottom-6 right-5 sm:right-8 pointer-events-auto flex items-end gap-3">
+      <div className="absolute bottom-6 right-5 sm:right-8 safe-bottom pointer-events-auto flex items-end gap-3">
         {/* Aux buttons column (Horn, Workshop, Camera) */}
         <div className="flex flex-col gap-2.5">
           {/* Camera View button */}
@@ -196,7 +196,7 @@ export const VirtualControls: React.FC<VirtualControlsProps> = ({
               onBoost(true);
             }}
             onMouseUp={() => onBoost(false)}
-            className={`w-20 h-20 sm:w-22 sm:h-22 rounded-3xl font-black flex flex-col items-center justify-center shadow-2xl border-2 transition-all active:scale-90 cursor-pointer select-none touch-none ${
+            className={`w-20 h-20 sm:w-24 sm:h-24 rounded-3xl font-black flex flex-col items-center justify-center shadow-2xl border-2 transition-all active:scale-90 cursor-pointer select-none touch-none ${
               boostPct > 10
                 ? 'bg-gradient-to-t from-sky-600 via-sky-500 to-cyan-400 text-white border-sky-200 shadow-sky-500/50'
                 : 'bg-slate-800 text-slate-400 border-slate-700 opacity-60'
