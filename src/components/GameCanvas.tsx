@@ -36,7 +36,7 @@ export const GameCanvas: React.FC<GameCanvasProps> = ({ callbacks, onEngineReady
   return (
     <div
       ref={mountRef}
-      className="absolute inset-0 w-full h-full overflow-hidden bg-slate-950 select-none touch-none"
+      className="absolute inset-0 w-full h-full overflow-hidden bg-slate-950 select-none touch-none mobile-game-canvas"
     />
   );
 };

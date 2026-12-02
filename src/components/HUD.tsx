@@ -52,7 +52,7 @@ export const HUD: React.FC<HUDProps> = ({
   const [isDockCollapsed, setIsDockCollapsed] = useState(false);
 
   return (
-    <div className="absolute inset-0 pointer-events-none z-20 flex flex-col justify-between p-3 sm:p-5 select-none overflow-hidden">
+    <div className="absolute inset-0 pointer-events-none z-20 flex flex-col justify-between p-3 sm:p-5 safe-top safe-bottom select-none overflow-hidden">
       {/* TOP PERIMETER: Mobile-Optimized Status Cluster */}
       <div className="flex flex-col items-center gap-2 w-full">
         <div className="flex items-center justify-between w-full gap-2">

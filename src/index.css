@@ -17,6 +17,8 @@
     font-family: 'Outfit', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
     background-color: #020617;
     touch-action: none;
+    overscroll-behavior: none;
+    -webkit-tap-highlight-color: transparent;
   }
 }
 
@@ -95,4 +97,22 @@
 
 .animate-scale-gentle {
   animation: scaleGentle 1.5s ease-in-out infinite;
+}
+
+
+.safe-bottom {
+  padding-bottom: max(24px, env(safe-area-inset-bottom));
+}
+.safe-top {
+  padding-top: max(12px, env(safe-area-inset-top));
+}
+.safe-left {
+  padding-left: max(12px, env(safe-area-inset-left));
+}
+.safe-right {
+  padding-right: max(12px, env(safe-area-inset-right));
+}
+.mobile-game-canvas {
+  touch-action: none;
+  contain: strict;
 }

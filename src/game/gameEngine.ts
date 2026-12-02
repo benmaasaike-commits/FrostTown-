@@ -20,6 +20,7 @@ import { haptics } from './haptics';
 import { updateChallengeProgress } from './dailyChallenges';
 import { CareerManager } from './achievements';
 import { AdventureSystem } from './adventureSystem';
+import { getMobileProfile } from './mobile';
 
 export interface EnvironmentalObstacleItem {
   id: string;
@@ -209,6 +210,7 @@ export class GameEngine {
   private hitstopTimer = 0;
   private cameraShake = 0;
   private achievementUnsubscribe: (() => void) | null = null;
+  private mobileProfile = getMobileProfile();
 
   constructor(container: HTMLElement, callbacks: GameEngineCallbacks) {
     this.container = container;
@@ -224,13 +226,19 @@ export class GameEngine {
     this.camera.position.set(24, 25, 24);
 
     // 3. Renderer with PBR color settings
-    this.renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
+    this.renderer = new THREE.WebGLRenderer({
+      antialias: !this.mobileProfile.isLowEnd,
+      powerPreference: 'high-performance',
+      alpha: false,
+      stencil: false,
+      depth: true,
+    });
     this.renderer.setSize(container.clientWidth, container.clientHeight);
-    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, this.mobileProfile.pixelRatioCap));
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
     this.renderer.toneMappingExposure = 1.15;
-    this.renderer.shadowMap.enabled = true;
+    this.renderer.shadowMap.enabled = !this.mobileProfile.isLowEnd;
     this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 
     container.appendChild(this.renderer.domElement);
@@ -241,7 +249,7 @@ export class GameEngine {
     pmremGenerator.dispose();
 
     // 5. Initialize Subsystems
-    this.snowSim = new SnowSimulation(100, 512);
+    this.snowSim = new SnowSimulation(100, this.mobileProfile.isLowEnd ? 384 : 512);
     this.particles = new ParticleSystem(this.scene);
 
     // 6. Build World
@@ -268,11 +276,11 @@ export class GameEngine {
     this.dirLight = new THREE.DirectionalLight(0xfffaed, 2.2);
     this.dirLight.position.set(30, 45, 25);
     this.dirLight.castShadow = true;
-    this.dirLight.shadow.mapSize.width = 2048;
-    this.dirLight.shadow.mapSize.height = 2048;
+    this.dirLight.shadow.mapSize.width = this.mobileProfile.shadowMapSize;
+    this.dirLight.shadow.mapSize.height = this.mobileProfile.shadowMapSize;
     this.dirLight.shadow.camera.near = 10;
     this.dirLight.shadow.camera.far = 120;
-    const d = 52;
+    const d = this.mobileProfile.isMobile ? 46 : 52;
     this.dirLight.shadow.camera.left = -d;
     this.dirLight.shadow.camera.right = d;
     this.dirLight.shadow.camera.top = d;
@@ -288,7 +296,7 @@ export class GameEngine {
     this.timeOfDay = time;
     if (time === 'morning') {
       this.scene.background = new THREE.Color(0xdbeafe);
-      this.scene.fog = new THREE.Fog(0xdbeafe, 45, 120);
+      this.scene.fog = new THREE.Fog(0xdbeafe, this.mobileProfile.isMobile ? 35 : 45, this.mobileProfile.isMobile ? 95 : 120);
       this.dirLight.color.setHex(0xfffaed);
       this.dirLight.intensity = 2.4;
       this.hemiLight.color.setHex(0xe0f2fe);
@@ -297,7 +305,7 @@ export class GameEngine {
       this.renderer.toneMappingExposure = 1.15;
     } else if (time === 'sunset') {
       this.scene.background = new THREE.Color(0xfbcfe8);
-      this.scene.fog = new THREE.Fog(0xfbcfe8, 40, 115);
+      this.scene.fog = new THREE.Fog(0xfbcfe8, this.mobileProfile.isMobile ? 32 : 40, this.mobileProfile.isMobile ? 90 : 115);
       this.dirLight.color.setHex(0xf97316);
       this.dirLight.intensity = 2.0;
       this.hemiLight.color.setHex(0xfdba74);
@@ -307,7 +315,7 @@ export class GameEngine {
     } else {
       // Night / Twilight
       this.scene.background = new THREE.Color(0x0f172a);
-      this.scene.fog = new THREE.Fog(0x0f172a, 30, 95);
+      this.scene.fog = new THREE.Fog(0x0f172a, this.mobileProfile.isMobile ? 24 : 30, this.mobileProfile.isMobile ? 78 : 95);
       this.dirLight.color.setHex(0x60a5fa);
       this.dirLight.intensity = 0.55;
       this.hemiLight.color.setHex(0x38bdf8);
@@ -751,6 +759,7 @@ export class GameEngine {
     this.camera.aspect = w / h;
     this.camera.updateProjectionMatrix();
     this.renderer.setSize(w, h);
+    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, this.mobileProfile.pixelRatioCap));
   };
 
   /**
