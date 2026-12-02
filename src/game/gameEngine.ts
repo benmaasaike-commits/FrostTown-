@@ -1435,6 +1435,10 @@ export class GameEngine {
           updateSaveData({ coins: this.coins });
         },
         (index) => {
+          const mission = this.missions[index];
+          if (mission) {
+            this.callbacks.onMissionProgress(mission, true);
+          }
           if (index === 3) {
             this.triggerFloatingText('🌤️ Frostpine can breathe again!', '#4ade80', 1.5);
           }
