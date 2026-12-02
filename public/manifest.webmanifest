@@ -1,8 +1,10 @@
 {
+  "id": "/",
   "name": "Frostpine: Rise of the Frost King",
   "short_name": "Frostpine",
-  "description": "A mobile-first 3D snow adventure through Frostpine.",
+  "description": "A mobile-first 3D open-world snow adventure through Frostpine.",
   "start_url": "/",
+  "scope": "/",
   "display": "fullscreen",
   "orientation": "landscape",
   "background_color": "#020617",
@@ -12,7 +14,25 @@
       "src": "/frostpine-icon.svg",
       "sizes": "any",
       "type": "image/svg+xml",
-      "purpose": "any maskable"
+      "purpose": "any"
+    },
+    {
+      "src": "/icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/icon-maskable-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
     }
   ]
 }

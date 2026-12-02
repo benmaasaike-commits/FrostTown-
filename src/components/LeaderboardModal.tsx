@@ -26,8 +26,8 @@ export const LeaderboardModal: React.FC<LeaderboardModalProps> = ({ currentScore
   const playerTitle = getSnowHeroTitle(currentScore);
 
   return (
-    <div className="fixed inset-0 z-40 bg-slate-950/85 backdrop-blur-sm flex items-center justify-center p-4 sm:p-6 select-none animate-fade-in">
-      <div className="bg-slate-900 border border-slate-700/80 rounded-3xl max-w-2xl w-full p-6 sm:p-8 shadow-2xl flex flex-col max-h-[92vh] overflow-hidden">
+    <div className="fixed inset-0 z-40 bg-slate-950/92 flex items-center justify-center p-4 sm:p-6 select-none animate-fade-in">
+      <div className="bg-slate-900 border border-slate-700/80 rounded-3xl max-w-2xl w-full p-5 sm:p-7 shadow-2xl flex flex-col max-h-[92vh] overflow-hidden">
         {/* Header */}
         <div className="flex items-center justify-between border-b border-slate-800 pb-4 mb-5">
           <div className="flex items-center gap-3">
@@ -36,12 +36,9 @@ export const LeaderboardModal: React.FC<LeaderboardModalProps> = ({ currentScore
             </div>
             <div>
               <h2 className="text-xl sm:text-2xl font-black text-white flex items-center gap-2">
-                Frostpine Leaderboard
-                <span className="text-xs bg-amber-500/20 text-amber-300 border border-amber-500/30 px-2 py-0.5 rounded-lg font-bold">
-                  Snow Hero Rankings
-                </span>
+                Frostpine Hall of Heroes
               </h2>
-              <p className="text-xs text-slate-400">Track clearance efficiency, speed, and combo streaks</p>
+              <p className="text-xs text-slate-400">Expedition scores, rescues, monster victories, and clearance</p>
             </div>
           </div>
 

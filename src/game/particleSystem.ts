@@ -14,30 +14,32 @@ interface Particle {
   colorR: number;
   colorG: number;
   colorB: number;
-  alpha: number;
 }
 
 export class ParticleSystem {
-  public maxParticles = 600;
+  public maxParticles: number;
   private particles: Particle[] = [];
   private geometry: THREE.BufferGeometry;
   private material: THREE.PointsMaterial;
+  private texture: THREE.CanvasTexture;
   public points: THREE.Points;
 
   private positions: Float32Array;
   private colors: Float32Array;
 
-  // Dedicated ambient snowfall particles
   public snowFallPoints: THREE.Points;
   private snowFallPositions: Float32Array;
-  private snowCount = 800;
+  private snowCount: number;
 
-  constructor(scene: THREE.Scene) {
-    // 1. Dynamic action particles (snow spray, exhaust, boost, coin stars)
+  constructor(scene: THREE.Scene, maxParticles: number = 600, snowCount: number = 800) {
+    this.maxParticles = maxParticles;
+    this.snowCount = snowCount;
+
     this.positions = new Float32Array(this.maxParticles * 3);
     this.colors = new Float32Array(this.maxParticles * 3);
 
     for (let i = 0; i < this.maxParticles; i++) {
+      this.positions[i * 3 + 1] = -100;
       this.particles.push({
         active: false,
         x: 0,
@@ -52,7 +54,6 @@ export class ParticleSystem {
         colorR: 1,
         colorG: 1,
         colorB: 1,
-        alpha: 1,
       });
     }
 
@@ -60,7 +61,6 @@ export class ParticleSystem {
     this.geometry.setAttribute('position', new THREE.BufferAttribute(this.positions, 3));
     this.geometry.setAttribute('color', new THREE.BufferAttribute(this.colors, 3));
 
-    // Create soft circular particle texture procedurally
     const pCanvas = document.createElement('canvas');
     pCanvas.width = 32;
     pCanvas.height = 32;
@@ -72,11 +72,11 @@ export class ParticleSystem {
     pctx.fillStyle = grad;
     pctx.fillRect(0, 0, 32, 32);
 
-    const pTexture = new THREE.CanvasTexture(pCanvas);
+    this.texture = new THREE.CanvasTexture(pCanvas);
 
     this.material = new THREE.PointsMaterial({
-      size: 0.35,
-      map: pTexture,
+      size: 0.36,
+      map: this.texture,
       transparent: true,
       vertexColors: true,
       blending: THREE.NormalBlending,
@@ -84,14 +84,14 @@ export class ParticleSystem {
     });
 
     this.points = new THREE.Points(this.geometry, this.material);
+    this.points.frustumCulled = false;
     scene.add(this.points);
 
-    // 2. Ambient Falling Snow
     this.snowFallPositions = new Float32Array(this.snowCount * 3);
     for (let i = 0; i < this.snowCount; i++) {
-      this.snowFallPositions[i * 3 + 0] = (Math.random() - 0.5) * 120;
-      this.snowFallPositions[i * 3 + 1] = Math.random() * 35;
-      this.snowFallPositions[i * 3 + 2] = (Math.random() - 0.5) * 120;
+      this.snowFallPositions[i * 3 + 0] = (Math.random() - 0.5) * 90;
+      this.snowFallPositions[i * 3 + 1] = Math.random() * 30;
+      this.snowFallPositions[i * 3 + 2] = (Math.random() - 0.5) * 90;
     }
 
     const snowGeom = new THREE.BufferGeometry();
@@ -100,19 +100,17 @@ export class ParticleSystem {
     const snowMat = new THREE.PointsMaterial({
       color: 0xffffff,
       size: 0.28,
-      map: pTexture,
+      map: this.texture,
       transparent: true,
-      opacity: 0.75,
+      opacity: 0.72,
       depthWrite: false,
     });
 
     this.snowFallPoints = new THREE.Points(snowGeom, snowMat);
+    this.snowFallPoints.frustumCulled = false;
     scene.add(this.snowFallPoints);
   }
 
-  /**
-   * Emit snow spray from plow blade
-   */
   public emitSnowSpray(
     bladeX: number,
     bladeY: number,
@@ -123,7 +121,6 @@ export class ParticleSystem {
     count: number = 4,
     heated: boolean = false
   ) {
-    // Normal vector perpendicular to forward (left & right wings)
     const rightX = -forwardZ;
     const rightZ = forwardX;
 
@@ -139,32 +136,57 @@ export class ParticleSystem {
       p.y = bladeY + 0.15;
       p.z = bladeZ + rightZ * spread;
 
-      // Velocity: shot outwards and slightly forward and upward
       p.vx = rightX * side * (3 + Math.random() * 3) + forwardX * (1 + Math.random() * 2);
       p.vy = 2.2 + Math.random() * 2.5;
       p.vz = rightZ * side * (3 + Math.random() * 3) + forwardZ * (1 + Math.random() * 2);
 
       p.life = 0;
-      p.maxLife = 0.5 + Math.random() * 0.35;
+      p.maxLife = 0.45 + Math.random() * 0.3;
       p.size = 0.3 + Math.random() * 0.2;
 
       if (heated) {
-        // Steam warm tint
-        p.colorR = 0.95;
+        p.colorR = 0.98;
         p.colorG = 0.85;
-        p.colorB = 0.8;
+        p.colorB = 0.78;
       } else {
-        // Crisp snow white/cyan
-        p.colorR = 0.95 + Math.random() * 0.05;
+        p.colorR = 0.95;
         p.colorG = 0.98;
         p.colorB = 1.0;
       }
     }
   }
 
-  /**
-   * Emit cozy exhaust smoke puff
-   */
+  public emitBurst(
+    x: number,
+    y: number,
+    z: number,
+    r: number,
+    g: number,
+    b: number,
+    count: number = 14,
+    speed: number = 5.5
+  ) {
+    for (let i = 0; i < count; i++) {
+      const p = this.getFreeParticle();
+      if (!p) break;
+      const angle = Math.random() * Math.PI * 2;
+      const mag = (0.4 + Math.random() * 0.7) * speed;
+      p.active = true;
+      p.x = x;
+      p.y = y;
+      p.z = z;
+      p.vx = Math.cos(angle) * mag;
+      p.vy = 2.5 + Math.random() * 4.0;
+      p.vz = Math.sin(angle) * mag;
+      p.life = 0;
+      p.maxLife = 0.45 + Math.random() * 0.35;
+      p.size = 0.35;
+      p.colorR = r;
+      p.colorG = g;
+      p.colorB = b;
+    }
+  }
+
   public emitExhaust(x: number, y: number, z: number, count: number = 1) {
     for (let i = 0; i < count; i++) {
       const p = this.getFreeParticle();
@@ -180,7 +202,7 @@ export class ParticleSystem {
       p.vz = (Math.random() - 0.5) * 0.5;
 
       p.life = 0;
-      p.maxLife = 0.8 + Math.random() * 0.4;
+      p.maxLife = 0.75 + Math.random() * 0.35;
       p.size = 0.25;
 
       const gray = 0.65 + Math.random() * 0.2;
@@ -190,41 +212,12 @@ export class ParticleSystem {
     }
   }
 
-  /**
-   * Emit sparkling coin / combo stars
-   */
   public emitSparkles(x: number, y: number, z: number, count: number = 16) {
-    for (let i = 0; i < count; i++) {
-      const p = this.getFreeParticle();
-      if (!p) break;
-
-      p.active = true;
-      p.x = x;
-      p.y = y;
-      p.z = z;
-
-      const angle = Math.random() * Math.PI * 2;
-      const speed = 2.5 + Math.random() * 4.0;
-      p.vx = Math.cos(angle) * speed;
-      p.vy = 3.0 + Math.random() * 3.5;
-      p.vz = Math.sin(angle) * speed;
-
-      p.life = 0;
-      p.maxLife = 0.7 + Math.random() * 0.4;
-      p.size = 0.4;
-
-      // Golden sparkling colors
-      p.colorR = 1.0;
-      p.colorG = 0.85 + Math.random() * 0.15;
-      p.colorB = 0.1;
-    }
+    this.emitBurst(x, y, z, 1.0, 0.88, 0.2, count, 5.2);
   }
 
-  /**
-   * Emit turbo boost speed line particles
-   */
   public emitBoostTrail(x: number, y: number, z: number, forwardX: number, forwardZ: number) {
-    for (let i = 0; i < 3; i++) {
+    for (let i = 0; i < 2; i++) {
       const p = this.getFreeParticle();
       if (!p) break;
 
@@ -238,10 +231,9 @@ export class ParticleSystem {
       p.vz = -forwardZ * 4 + (Math.random() - 0.5);
 
       p.life = 0;
-      p.maxLife = 0.35;
+      p.maxLife = 0.32;
       p.size = 0.35;
 
-      // Cyan / bright electric blue
       p.colorR = 0.2;
       p.colorG = 0.9;
       p.colorB = 1.0;
@@ -257,21 +249,15 @@ export class ParticleSystem {
     return null;
   }
 
-  /**
-   * Update particle positions and snowfall with dynamic weather intensity
-   */
   public update(dt: number, centerTargetX: number, centerTargetZ: number, snowIntensity: number = 0.5) {
-    const gravity = -6.5;
+    const gravity = -7.0;
 
-    // 1. Update dynamic particles
-    let activeCount = 0;
+    let anyUpdated = false;
     for (let i = 0; i < this.maxParticles; i++) {
       const p = this.particles[i];
-      if (!p.active) {
-        this.positions[i * 3 + 1] = -100;
-        continue;
-      }
+      if (!p.active) continue;
 
+      anyUpdated = true;
       p.life += dt;
       if (p.life >= p.maxLife) {
         p.active = false;
@@ -284,16 +270,13 @@ export class ParticleSystem {
       p.y += p.vy * dt;
       p.z += p.vz * dt;
 
-      // Ground collision
       if (p.y < 0.1) {
         p.y = 0.1;
         p.vx *= 0.6;
         p.vz *= 0.6;
       }
 
-      const progress = p.life / p.maxLife;
-      const alpha = 1 - progress;
-
+      const alpha = 1 - p.life / p.maxLife;
       this.positions[i * 3 + 0] = p.x;
       this.positions[i * 3 + 1] = p.y;
       this.positions[i * 3 + 2] = p.z;
@@ -301,29 +284,25 @@ export class ParticleSystem {
       this.colors[i * 3 + 0] = p.colorR * alpha;
       this.colors[i * 3 + 1] = p.colorG * alpha;
       this.colors[i * 3 + 2] = p.colorB * alpha;
-
-      activeCount++;
     }
 
-    if (activeCount > 0) {
+    if (anyUpdated) {
       this.geometry.attributes.position.needsUpdate = true;
       this.geometry.attributes.color.needsUpdate = true;
     }
 
-    // 2. Update ambient falling snow driven by weather intensity
-    const fallSpeed = 3.0 + snowIntensity * 7.5;
-    const windDrift = (snowIntensity - 0.2) * 5.0;
+    const fallSpeed = 2.8 + snowIntensity * 7.2;
+    const windDrift = (snowIntensity - 0.2) * 4.8;
 
     for (let i = 0; i < this.snowCount; i++) {
       this.snowFallPositions[i * 3 + 1] -= fallSpeed * dt;
-      this.snowFallPositions[i * 3 + 0] += (windDrift + Math.sin(this.snowFallPositions[i * 3 + 1] * 0.4) * 0.8) * dt;
-      this.snowFallPositions[i * 3 + 2] += (windDrift * 0.5) * dt;
+      this.snowFallPositions[i * 3 + 0] += (windDrift + Math.sin(this.snowFallPositions[i * 3 + 1] * 0.4) * 0.7) * dt;
+      this.snowFallPositions[i * 3 + 2] += windDrift * 0.45 * dt;
 
-      // Wrap around near player
       if (this.snowFallPositions[i * 3 + 1] < 0) {
-        this.snowFallPositions[i * 3 + 1] = 28 + Math.random() * 5;
-        this.snowFallPositions[i * 3 + 0] = centerTargetX + (Math.random() - 0.5) * 80;
-        this.snowFallPositions[i * 3 + 2] = centerTargetZ + (Math.random() - 0.5) * 80;
+        this.snowFallPositions[i * 3 + 1] = 24 + Math.random() * 6;
+        this.snowFallPositions[i * 3 + 0] = centerTargetX + (Math.random() - 0.5) * 76;
+        this.snowFallPositions[i * 3 + 2] = centerTargetZ + (Math.random() - 0.5) * 76;
       }
     }
     this.snowFallPoints.geometry.attributes.position.needsUpdate = true;
@@ -332,6 +311,7 @@ export class ParticleSystem {
   public dispose() {
     this.geometry.dispose();
     this.material.dispose();
+    this.texture.dispose();
     this.snowFallPoints.geometry.dispose();
     (this.snowFallPoints.material as THREE.Material).dispose();
   }

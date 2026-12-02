@@ -1,20 +1,25 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { soundManager } from './audio/synthAudio';
-import { AdventureHUD } from './components/AdventureHUD';
-import { MobileOrientationGate } from './components/MobileOrientationGate';
-import { enterMobileFullscreen, getMobileProfile } from './game/mobile';
+import { DefeatModal } from './components/DefeatModal';
 import { GameCanvas } from './components/GameCanvas';
 import { GarageModal } from './components/GarageModal';
 import { HUD } from './components/HUD';
 import { LeaderboardModal } from './components/LeaderboardModal';
+import { MobileOrientationGate } from './components/MobileOrientationGate';
 import { PauseModal } from './components/PauseModal';
+import { OfflineIndicator } from './components/PWAControls';
 import { ScreenSpaceSnow } from './components/ScreenSpaceSnow';
 import { TitleScreen } from './components/TitleScreen';
 import { VictoryModal } from './components/VictoryModal';
 import { VirtualControls } from './components/VirtualControls';
-import { GameEngine } from './game/gameEngine';
 import { CareerManager } from './game/achievements';
+import { AdventureState } from './game/adventureSystem';
+import { GameEngine } from './game/gameEngine';
+import { haptics } from './game/haptics';
+import { enterMobileFullscreen, getMobileProfile } from './game/mobile';
+import { loadSaveData, updateSaveData } from './game/persistence';
 import {
+  DistrictInfo,
   FloatingText,
   GameMode,
   GameState,
@@ -27,21 +32,29 @@ import {
 
 export default function App() {
   const [mobile] = useState(() => getMobileProfile().isMobile);
+  const [initialSave] = useState(() => loadSaveData());
+
   const [gameState, setGameState] = useState<GameState>('title');
   const [previousState, setPreviousState] = useState<GameState>('title');
-  const [coins, setCoins] = useState(150);
+  const [coins, setCoins] = useState(initialSave.coins);
   const [combo, setCombo] = useState(1);
   const [clearancePct, setClearancePct] = useState(0);
   const [currentScore, setCurrentScore] = useState(0);
   const [speedKmH, setSpeedKmH] = useState(0);
   const [boostPct, setBoostPct] = useState(100);
-  const [timeOfDay, setTimeOfDay] = useState<TimeOfDay>('morning');
-  const [cameraView, setCameraView] = useState<'iso' | 'chase' | 'top'>('iso');
-  const [isMuted, setIsMuted] = useState(false);
-  const [isMusicEnabled, setIsMusicEnabled] = useState(true);
-  const [activeMission, setActiveMission] = useState<Mission | null>(null);
-  const [completedMission, setCompletedMission] = useState<Mission | null>(null);
+  const [timeOfDay, setTimeOfDay] = useState<TimeOfDay>(initialSave.settings.timeOfDay);
+  const [cameraView, setCameraView] = useState<'iso' | 'chase' | 'top'>(initialSave.settings.cameraView);
+  const [isMuted, setIsMuted] = useState(initialSave.settings.isMuted);
+  const [isMusicEnabled, setIsMusicEnabled] = useState(initialSave.settings.musicEnabled);
   const [floatingTexts, setFloatingTexts] = useState<FloatingText[]>([]);
+
+  const [district, setDistrict] = useState<DistrictInfo>({
+    id: 'village',
+    name: 'Frostpine Village',
+    subtitle: 'Heart of the Snowbound Town',
+    accentColor: '#fbbf24',
+  });
+  const [adventureState, setAdventureState] = useState<AdventureState | null>(null);
 
   const [weatherState, setWeatherState] = useState<WeatherState>({
     current: 'flurries',
@@ -54,26 +67,31 @@ export default function App() {
     forecast: [],
   });
 
-  const [upgrades, setUpgrades] = useState<VehicleUpgrades>({
-    plowWidth: 1,
-    enginePower: 1,
-    tireTraction: 1,
-    heatedBlade: 0,
-    snowChute: 0,
-    gritSpreader: 0,
-    turboTank: 1,
-  });
-
-  const [customization, setCustomization] = useState<VisualCustomization>({
-    colorIndex: 0,
-    bladeDecal: 'standard',
-    beaconStyle: 'amber_single',
-    licensePlate: 'SNOW-01',
-  });
+  const [upgrades, setUpgrades] = useState<VehicleUpgrades>(initialSave.upgrades);
+  const [customization, setCustomization] = useState<VisualCustomization>(initialSave.customization);
 
   const engineRef = useRef<GameEngine | null>(null);
 
-  // Engine callbacks
+  // Sync saved audio/haptics preferences on mount
+  useEffect(() => {
+    soundManager.setMuted(initialSave.settings.isMuted);
+    soundManager.setMusicEnabled(initialSave.settings.musicEnabled);
+    haptics.setEnabled(initialSave.settings.hapticsEnabled);
+  }, []);
+
+  // Poll AdventureState cleanly while playing
+  useEffect(() => {
+    if (gameState !== 'playing') return;
+    const sync = () => {
+      if (engineRef.current?.adventure) {
+        setAdventureState(engineRef.current.adventure.getState());
+      }
+    };
+    sync();
+    const id = window.setInterval(sync, 120);
+    return () => clearInterval(id);
+  }, [gameState]);
+
   const onScoreUpdate = useCallback(
     (newCoins: number, newCombo: number, newClearance: number, newScore: number) => {
       setCoins(newCoins);
@@ -93,21 +111,32 @@ export default function App() {
     setWeatherState(weather);
   }, []);
 
-  const onMissionProgress = useCallback(
-    (mission: Mission, completed: boolean) => {
-      if (completed && gameState === 'playing') {
-        setCompletedMission(mission);
-        setGameState('victory');
-      }
-    },
-    [gameState]
-  );
+  const onDistrictChange = useCallback((nextDistrict: DistrictInfo) => {
+    setDistrict(nextDistrict);
+  }, []);
+
+  const onMissionProgress = useCallback((_mission: Mission, _completed: boolean) => {
+    // Campaign chapter progression is driven by AdventureSystem & boss encounter
+  }, []);
+
+  const onAdventureVictory = useCallback(() => {
+    if (engineRef.current?.adventure) {
+      setAdventureState(engineRef.current.adventure.getState());
+    }
+    setGameState('victory');
+  }, []);
+
+  const onAdventureDefeat = useCallback(() => {
+    if (engineRef.current?.adventure) {
+      setAdventureState(engineRef.current.adventure.getState());
+    }
+    setGameState('defeat');
+  }, []);
 
   const onFloatingText = useCallback((item: FloatingText) => {
     setFloatingTexts((prev) => [...prev.slice(-6), item]);
   }, []);
 
-  // Clean expired floating text after 1.4s
   useEffect(() => {
     if (floatingTexts.length === 0) return;
     const timer = setTimeout(() => {
@@ -116,18 +145,16 @@ export default function App() {
     return () => clearTimeout(timer);
   }, [floatingTexts]);
 
-  // Handle engine ready
   const handleEngineReady = (engine: GameEngine) => {
     engineRef.current = engine;
-    setActiveMission(engine.missions[0]);
+    setDistrict(engine.currentDistrict);
   };
 
-  // Keyboard controls for game shell navigation
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
       if (gameState === 'title') {
-        if (e.key === 'Enter' || e.key === ' ') {
-          startGame('campaign');
+        if (e.key === 'Enter') {
+          startGame('campaign', false);
         } else if (e.key === 'l' || e.key === 'L') {
           openLeaderboard();
         }
@@ -135,53 +162,46 @@ export default function App() {
       }
 
       if (e.key === 'Escape' || e.key === 'p' || e.key === 'P') {
-        if (gameState === 'playing') {
-          pauseGame();
-        } else if (gameState === 'paused') {
-          resumeGame();
-        } else if (gameState === 'leaderboard') {
-          closeLeaderboard();
-        }
+        if (gameState === 'playing') pauseGame();
+        else if (gameState === 'paused') resumeGame();
+        else if (gameState === 'leaderboard') closeLeaderboard();
+        else if (gameState === 'garage') closeGarage();
       }
 
       if (e.key === 'e' || e.key === 'E') {
-        if (gameState === 'playing') {
-          openGarage();
-        } else if (gameState === 'garage') {
-          closeGarage();
-        }
+        if (gameState === 'playing') openGarage();
+        else if (gameState === 'garage') closeGarage();
       }
 
       if (e.key === 'l' || e.key === 'L') {
-        if (gameState === 'playing' || gameState === 'paused') {
-          openLeaderboard();
-        } else if (gameState === 'leaderboard') {
-          closeLeaderboard();
-        }
+        if (gameState === 'playing' || gameState === 'paused') openLeaderboard();
+        else if (gameState === 'leaderboard') closeLeaderboard();
       }
 
-      if (e.key === 'f' || e.key === 'F') {
-        soundManager.playHorn();
-      }
-
-      if (e.key === 'm' || e.key === 'M') {
-        toggleMute();
-      }
-
-      if (e.key === 'c' || e.key === 'C') {
-        toggleCamera();
+      if (gameState === 'playing') {
+        if (e.key === 'f' || e.key === 'F') soundManager.playHorn();
+        if (e.key === 'm' || e.key === 'M') toggleMute();
+        if (e.key === 'c' || e.key === 'C') toggleCamera();
+        if (e.key === 'z' || e.key === 'Z' || e.key === 'j' || e.key === 'J') handleAttack();
+        if (e.key === 'x' || e.key === 'X' || e.key === 'k' || e.key === 'K') handleSnowball();
+        if (e.key === 'b' || e.key === 'B') handleSpecial();
+        if (e.key === 'q' || e.key === 'Q' || e.key === 'Shift') handleDodge();
+        if (e.key === 'v' || e.key === 'V') handleContextInteract();
       }
     };
 
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [gameState, previousState]);
+  }, [gameState, previousState, cameraView, isMuted]);
 
-  const startGame = (mode: GameMode) => {
+  const startGame = (mode: GameMode, resetCampaign: boolean = false) => {
     if (mobile) void enterMobileFullscreen();
     if (engineRef.current) {
-      engineRef.current.startGame(mode);
-      setActiveMission(mode === 'campaign' ? engineRef.current.missions[engineRef.current.currentMissionIndex] : null);
+      engineRef.current.startGame(mode, resetCampaign);
+      setDistrict(engineRef.current.currentDistrict);
+      if (engineRef.current.adventure) {
+        setAdventureState(engineRef.current.adventure.getState());
+      }
     }
     setGameState('playing');
   };
@@ -196,10 +216,23 @@ export default function App() {
     setGameState('playing');
   };
 
-  const restartCurrentMission = () => {
+  const restartCurrentExpedition = () => {
     if (engineRef.current) {
       engineRef.current.resetLevel();
       engineRef.current.isPaused = false;
+      if (engineRef.current.adventure) {
+        setAdventureState(engineRef.current.adventure.getState());
+      }
+    }
+    setGameState('playing');
+  };
+
+  const handleRespawn = () => {
+    if (engineRef.current) {
+      engineRef.current.respawnAtVillage();
+      if (engineRef.current.adventure) {
+        setAdventureState(engineRef.current.adventure.getState());
+      }
     }
     setGameState('playing');
   };
@@ -212,6 +245,7 @@ export default function App() {
       engineRef.current.adventure = null;
       engineRef.current.resetLevel();
     }
+    setAdventureState(null);
     setGameState('title');
   };
 
@@ -246,10 +280,17 @@ export default function App() {
     engineRef.current.upgrades[key] = nextLevel;
     engineRef.current.coins -= cost;
     engineRef.current.rebuildPlayerPlow();
+    engineRef.current.adventure?.syncMaxHealth();
+
+    const updatedUpgrades = { ...engineRef.current.upgrades };
+    updateSaveData({
+      coins: engineRef.current.coins,
+      upgrades: updatedUpgrades,
+    });
 
     CareerManager.addStat('upgradesPurchased', 1);
     setCoins(engineRef.current.coins);
-    setUpgrades({ ...engineRef.current.upgrades });
+    setUpgrades(updatedUpgrades);
   };
 
   const handleUpdateCustomization = (custom: Partial<VisualCustomization>) => {
@@ -261,26 +302,24 @@ export default function App() {
       engineRef.current.vehicleColorTheme = custom.colorIndex;
     }
     engineRef.current.rebuildPlayerPlow();
+    updateSaveData({ customization: updated });
   };
 
-  const handleNextMission = () => {
-    if (!engineRef.current) return;
-    if (completedMission) {
-      engineRef.current.coins += completedMission.rewardCoins;
-      setCoins(engineRef.current.coins);
+  const handleNewExpeditionFromVictory = () => {
+    if (engineRef.current) {
+      engineRef.current.startGame('campaign', true);
+      setDistrict(engineRef.current.currentDistrict);
+      if (engineRef.current.adventure) {
+        setAdventureState(engineRef.current.adventure.getState());
+      }
     }
-    engineRef.current.nextMission();
-    setActiveMission(engineRef.current.missions[engineRef.current.currentMissionIndex]);
-    setCompletedMission(null);
     setGameState('playing');
   };
 
-  const handleContinuePlowing = () => {
-    if (completedMission && engineRef.current) {
-      engineRef.current.coins += completedMission.rewardCoins;
-      setCoins(engineRef.current.coins);
+  const handleContinueSpringDawn = () => {
+    if (engineRef.current) {
+      engineRef.current.isPaused = false;
     }
-    setCompletedMission(null);
     setGameState('playing');
   };
 
@@ -290,16 +329,18 @@ export default function App() {
       if (engineRef.current) {
         engineRef.current.coins = next;
       }
+      updateSaveData({ coins: next });
       return next;
     });
   };
 
   const toggleTimeOfDay = () => {
     if (!engineRef.current) return;
-    const order: TimeOfDay[] = ['morning', 'sunset', 'night'];
+    const order: TimeOfDay[] = ['morning', 'sunset', 'night', 'dawn'];
     const next = order[(order.indexOf(timeOfDay) + 1) % order.length];
     engineRef.current.setTimeOfDay(next);
     setTimeOfDay(next);
+    updateSaveData({ settings: { ...loadSaveData().settings, timeOfDay: next } });
   };
 
   const toggleCamera = () => {
@@ -308,16 +349,19 @@ export default function App() {
     const next = modes[(modes.indexOf(cameraView) + 1) % modes.length];
     engineRef.current.cameraViewMode = next;
     setCameraView(next);
+    updateSaveData({ settings: { ...loadSaveData().settings, cameraView: next } });
   };
 
   const toggleMute = () => {
     const muted = soundManager.toggleMute();
     setIsMuted(muted);
+    updateSaveData({ settings: { ...loadSaveData().settings, isMuted: muted } });
   };
 
   const toggleMusic = () => {
     const enabled = soundManager.toggleMusic();
     setIsMusicEnabled(enabled);
+    updateSaveData({ settings: { ...loadSaveData().settings, musicEnabled: enabled } });
   };
 
   const handleVirtualMove = (forward: number, steer: number) => {
@@ -333,9 +377,16 @@ export default function App() {
     }
   };
 
+  const handleAttack = () => engineRef.current?.adventure?.attack();
+  const handleSnowball = () => engineRef.current?.adventure?.throwSnowball();
+  const handleSpecial = () => engineRef.current?.adventure?.special();
+  const handleDodge = () => engineRef.current?.adventure?.dodge();
+  const handleContextInteract = () => engineRef.current?.adventure?.contextInteract();
+
   return (
     <div className="relative w-screen h-screen overflow-hidden bg-slate-950 font-sans text-slate-100 select-none">
       <MobileOrientationGate visible={mobile && gameState === 'playing'} />
+
       {/* 3D Scene Viewport */}
       <GameCanvas
         callbacks={{
@@ -344,14 +395,17 @@ export default function App() {
           onMissionProgress,
           onFloatingText,
           onWeatherUpdate,
+          onDistrictChange,
+          onAdventureVictory,
+          onAdventureDefeat,
         }}
         onEngineReady={handleEngineReady}
       />
 
-      {/* Screen-Space Blowing Snow Particle Effect reacting to plow movement & wind */}
+      {/* Screen-Space Blowing Snow */}
       <ScreenSpaceSnow engineRef={engineRef} enabled={gameState === 'playing' || gameState === 'title'} />
 
-      {/* Title Screen Overlay */}
+      {/* Title Screen */}
       {gameState === 'title' && (
         <TitleScreen
           onStartGame={startGame}
@@ -362,11 +416,12 @@ export default function App() {
         />
       )}
 
-      {/* In-Game Low-Occlusion HUD */}
+      {/* Unified Mobile HUD + Ergonomic Touch Controls */}
       {gameState === 'playing' && (
         <>
           <HUD
-            mission={activeMission}
+            district={district}
+            adventure={adventureState}
             clearancePct={clearancePct}
             coins={coins}
             combo={combo}
@@ -389,16 +444,20 @@ export default function App() {
           />
           <VirtualControls
             boostPct={boostPct}
+            adventure={adventureState}
             onMove={handleVirtualMove}
             onBoost={handleVirtualBoost}
-            onOpenGarage={openGarage}
-            onToggleCamera={toggleCamera}
+            onAttack={handleAttack}
+            onSnowball={handleSnowball}
+            onSpecial={handleSpecial}
+            onDodge={handleDodge}
+            onContextInteract={handleContextInteract}
           />
-          <AdventureHUD engineRef={engineRef} visible={gameState === 'playing'} />
+          <OfflineIndicator />
         </>
       )}
 
-      {/* Garage / Workshop Modal */}
+      {/* Workshop / Upgrades Modal */}
       {gameState === 'garage' && (
         <GarageModal
           upgrades={upgrades}
@@ -410,11 +469,11 @@ export default function App() {
         />
       )}
 
-      {/* Pause Menu Modal */}
+      {/* Pause Modal */}
       {gameState === 'paused' && (
         <PauseModal
           onResume={resumeGame}
-          onRestart={restartCurrentMission}
+          onRestart={restartCurrentExpedition}
           onReturnTitle={returnToTitle}
           onOpenLeaderboard={openLeaderboard}
           isMuted={isMuted}
@@ -424,27 +483,37 @@ export default function App() {
         />
       )}
 
-      {/* Victory Celebration Modal */}
-      {gameState === 'victory' && completedMission && (
+      {/* Victory Celebration Modal (Boss Defeated) */}
+      {gameState === 'victory' && (
         <VictoryModal
-          mission={completedMission}
+          missionTitle={adventureState?.missionTitle || 'Rise of the Frost King'}
+          district={district.name}
           clearancePct={clearancePct}
-          rewardCoins={completedMission.rewardCoins}
+          rewardCoins={2000}
           currentScore={currentScore}
           maxCombo={combo}
-          timeSeconds={engineRef.current ? Math.round(engineRef.current.missionElapsedSeconds) : 60}
-          onNextMission={handleNextMission}
-          onContinuePlowing={handleContinuePlowing}
+          timeSeconds={engineRef.current ? Math.round(engineRef.current.missionElapsedSeconds) : 120}
+          rescuedNeighbors={adventureState?.rescuedNeighbors ?? 0}
+          totalNeighbors={adventureState?.totalNeighbors ?? 6}
+          defeatedEnemies={(adventureState?.defeatedSnowmen ?? 0) + (adventureState?.defeatedBigfoots ?? 0)}
+          onNewExpedition={handleNewExpeditionFromVictory}
+          onContinueExploring={handleContinueSpringDawn}
           onOpenLeaderboard={openLeaderboard}
         />
       )}
 
-      {/* Leaderboard & Snow Hero Rankings Modal */}
-      {gameState === 'leaderboard' && (
-        <LeaderboardModal
-          currentScore={currentScore}
-          onClose={closeLeaderboard}
+      {/* Defeat / Respawn Modal */}
+      {gameState === 'defeat' && (
+        <DefeatModal
+          missionTitle={adventureState?.missionTitle || 'Frostpine Village'}
+          onRespawn={handleRespawn}
+          onReturnTitle={returnToTitle}
         />
+      )}
+
+      {/* Hall of Heroes Leaderboard Modal */}
+      {gameState === 'leaderboard' && (
+        <LeaderboardModal currentScore={currentScore} onClose={closeLeaderboard} />
       )}
     </div>
   );

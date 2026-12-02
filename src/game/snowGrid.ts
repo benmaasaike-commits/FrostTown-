@@ -16,14 +16,17 @@ export class SnowSimulation {
   public canvas: HTMLCanvasElement;
   public ctx: CanvasRenderingContext2D;
   public texture: THREE.CanvasTexture;
-  public worldSize: number = 100; // -50 to +50
+  public worldSize: number = 180; // -90 to +90
   public resolution: number = 512;
   public totalPlayableSnowPixels: number = 0;
   public clearedSnowPixels: number = 0;
-  public playableMask: Uint8Array; // 1 if road/driveway, 0 if building/cliff
+  public playableMask: Uint8Array;
   public drifts: SnowDriftItem[] = [];
 
-  constructor(worldSize = 100, resolution = 512) {
+  private lastReadbackAt = 0;
+  private accumulationTimer = 0;
+
+  constructor(worldSize = 180, resolution = 512) {
     this.worldSize = worldSize;
     this.resolution = resolution;
 
@@ -45,16 +48,12 @@ export class SnowSimulation {
   }
 
   /**
-   * Initialize town road layout and initial blanket of snow
+   * Initialize interconnected Frostpine districts road & trail network
    */
   private initSnowMap() {
-    // Fill snow map with 255 (white = deep snow)
     this.ctx.fillStyle = '#ffffff';
     this.ctx.fillRect(0, 0, this.resolution, this.resolution);
 
-    // Build the playable mask for town roads and driveways
-    // We create an organic village road network:
-    // Main avenue north-south, cross street east-west, circular village square, and 6 driveways/lanes
     const maskCanvas = document.createElement('canvas');
     maskCanvas.width = this.resolution;
     maskCanvas.height = this.resolution;
@@ -64,65 +63,61 @@ export class SnowSimulation {
     mctx.fillRect(0, 0, this.resolution, this.resolution);
 
     mctx.fillStyle = '#ffffff';
+    mctx.strokeStyle = '#ffffff';
     mctx.lineCap = 'round';
     mctx.lineJoin = 'round';
 
     const s = (v: number) => ((v + this.worldSize / 2) / this.worldSize) * this.resolution;
     const sw = (w: number) => (w / this.worldSize) * this.resolution;
 
-    // Main Avenue (North-South)
-    mctx.lineWidth = sw(12);
+    // 1. Frostpine Village Main Avenue & Cross Street
+    mctx.lineWidth = sw(13);
     mctx.beginPath();
-    mctx.moveTo(s(0), s(-44));
-    mctx.lineTo(s(0), s(44));
+    mctx.moveTo(s(0), s(-82)); // Extends north through Abominable Mountain to Frost King's Domain
+    mctx.lineTo(s(0), s(40));
     mctx.stroke();
 
-    // Cross Street (East-West)
     mctx.beginPath();
-    mctx.moveTo(s(-44), s(0));
-    mctx.lineTo(s(44), s(0));
+    mctx.moveTo(s(-78), s(0)); // West to Frozen Lake, East to Pine Forest
+    mctx.lineTo(s(76), s(0));
     mctx.stroke();
 
-    // Central Village Square roundabout
+    // Central Village Square Plaza
     mctx.beginPath();
-    mctx.arc(s(0), s(0), sw(14), 0, Math.PI * 2);
+    mctx.arc(s(0), s(0), sw(16), 0, Math.PI * 2);
     mctx.fill();
 
-    // North-East Residential Lane
+    // Village residential loops
     mctx.lineWidth = sw(8);
     mctx.beginPath();
-    mctx.moveTo(s(0), s(16));
-    mctx.lineTo(s(28), s(16));
-    mctx.lineTo(s(28), s(38));
+    mctx.moveTo(s(-26), s(20));
+    mctx.lineTo(s(26), s(20));
+    mctx.moveTo(s(-26), s(-20));
+    mctx.lineTo(s(26), s(-20));
     mctx.stroke();
 
-    // North-West Lane & Driveways
+    // 2. Frozen Lake Loop (West District)
+    mctx.lineWidth = sw(9);
     mctx.beginPath();
-    mctx.moveTo(s(0), s(22));
-    mctx.lineTo(s(-26), s(22));
-    mctx.lineTo(s(-26), s(36));
+    mctx.arc(s(-56), s(-4), sw(18), 0, Math.PI * 2);
     mctx.stroke();
 
-    // South-East School/Depot Lane
+    // 3. Pine Forest Winding Trail (East District)
+    mctx.lineWidth = sw(9);
     mctx.beginPath();
-    mctx.moveTo(s(0), s(-20));
-    mctx.lineTo(s(30), s(-20));
-    mctx.lineTo(s(30), s(-36));
+    mctx.moveTo(s(36), s(0));
+    mctx.lineTo(s(58), s(18));
+    mctx.lineTo(s(72), s(6));
+    mctx.lineTo(s(62), s(-18));
+    mctx.lineTo(s(36), s(-18));
     mctx.stroke();
 
-    // South-West Cottage Driveway
+    // 4. Abominable Mountain Pass & Frost King Domain Arena (North)
+    mctx.lineWidth = sw(12);
     mctx.beginPath();
-    mctx.moveTo(s(0), s(-18));
-    mctx.lineTo(s(-28), s(-18));
-    mctx.lineTo(s(-28), s(-34));
-    mctx.stroke();
+    mctx.arc(s(0), s(-74), sw(18), 0, Math.PI * 2);
+    mctx.fill();
 
-    // Lake loop road around the frozen pond
-    mctx.beginPath();
-    mctx.arc(s(-22), s(-2), sw(9), 0, Math.PI * 2);
-    mctx.stroke();
-
-    // Calculate playable pixels
     const imgData = mctx.getImageData(0, 0, this.resolution, this.resolution);
     this.totalPlayableSnowPixels = 0;
     for (let i = 0; i < imgData.data.length; i += 4) {
@@ -135,9 +130,6 @@ export class SnowSimulation {
     }
   }
 
-  /**
-   * Convert world coordinates (x, z) to canvas pixel coordinates
-   */
   public worldToPixel(x: number, z: number): { px: number; py: number } {
     const px = Math.floor(((x + this.worldSize / 2) / this.worldSize) * this.resolution);
     const py = Math.floor(((z + this.worldSize / 2) / this.worldSize) * this.resolution);
@@ -145,15 +137,15 @@ export class SnowSimulation {
   }
 
   /**
-   * Carve snow under the plow blade
-   * Returns the amount of snow cleared in this frame
+   * Carve snow under the plow blade. Visual carving happens immediately;
+   * expensive Canvas2D pixel readback is throttled for smooth mobile FPS.
    */
   public plowSnow(
     bladeCenterX: number,
     bladeCenterZ: number,
     angle: number,
     plowWidth: number,
-    bladeDepth: number = 0.8,
+    bladeDepth: number = 0.85,
     heated: boolean = false
   ): number {
     const { px, py } = this.worldToPixel(bladeCenterX, bladeCenterZ);
@@ -163,22 +155,22 @@ export class SnowSimulation {
     this.ctx.save();
     this.ctx.translate(px, py);
     this.ctx.rotate(angle);
-
-    // Composite operation: destination-out or drawing black (revealing wet dark road)
     this.ctx.globalCompositeOperation = 'destination-out';
-    this.ctx.fillStyle = heated ? 'rgba(0,0,0,0.95)' : 'rgba(0,0,0,0.75)';
-
-    // Rounded blade footprint
+    this.ctx.fillStyle = heated ? 'rgba(0,0,0,0.95)' : 'rgba(0,0,0,0.78)';
     this.ctx.beginPath();
     this.ctx.roundRect(-pw / 2, -pd / 2, pw, pd, pd / 2);
     this.ctx.fill();
-
     this.ctx.restore();
 
     this.texture.needsUpdate = true;
 
-    // Approximate cleared pixels by checking mask in bounds
-    const sampleHalfW = Math.ceil(pw / 2);
+    const now = performance.now();
+    if (now - this.lastReadbackAt < 140) {
+      return 0;
+    }
+    this.lastReadbackAt = now;
+
+    const sampleHalfW = Math.ceil(pw * 0.65);
     let newlyCleared = 0;
     const startX = Math.max(0, px - sampleHalfW);
     const endX = Math.min(this.resolution - 1, px + sampleHalfW);
@@ -195,14 +187,14 @@ export class SnowSimulation {
             const idx = (y * checkW + x) * 4;
             const alpha = area.data[idx + 3];
             const maskIdx = (startY + y) * this.resolution + (startX + x);
-            if (this.playableMask[maskIdx] === 1 && alpha < 120) {
-              this.playableMask[maskIdx] = 2; // Mark as cleared
-              this.clearedSnowPixels++;
+            if (this.playableMask[maskIdx] === 1 && alpha < 130) {
+              this.playableMask[maskIdx] = 2;
+              this.clearedSnowPixels += 4;
               newlyCleared++;
             }
           }
         }
-      } catch (e) {
+      } catch {
         // Safe fallback
       }
     }
@@ -210,53 +202,39 @@ export class SnowSimulation {
     return newlyCleared;
   }
 
-  /**
-   * Dynamic snow accumulation over time based on snowfall intensity
-   * Snow falls back onto previously cleared road areas, requiring active maintenance
-   */
-  private accumulationTimer = 0;
-
   public accumulateSnow(dt: number, intensity: number, gritFactor: number = 1.0): number {
     if (intensity <= 0.05) return 0;
 
     this.accumulationTimer += dt;
-    if (this.accumulationTimer < 0.18) return 0; // Throttle to 5-6 updates/sec for smooth 60fps
-    const elapsed = this.accumulationTimer;
+    if (this.accumulationTimer < 0.24) return 0;
     this.accumulationTimer = 0;
 
-    // Number of snow deposition spots based on intensity (1 to 14 spots per tick)
-    const count = Math.max(1, Math.floor(intensity * 14 * (1 / gritFactor)));
-    const patchRadius = Math.max(6, Math.floor(intensity * 18));
-    const alpha = Math.min(0.45, 0.08 + intensity * 0.28);
+    const count = Math.max(1, Math.floor(intensity * 10 * (1 / gritFactor)));
+    const patchRadius = Math.max(5, Math.floor(intensity * 14));
+    const alpha = Math.min(0.42, 0.07 + intensity * 0.24);
 
     this.ctx.save();
     this.ctx.globalCompositeOperation = 'source-over';
     this.ctx.fillStyle = `rgba(255, 255, 255, ${alpha.toFixed(3)})`;
 
     let reAccumulatedPixels = 0;
-
     for (let i = 0; i < count; i++) {
-      // Pick a random location on the map
       const rx = Math.floor(Math.random() * this.resolution);
       const ry = Math.floor(Math.random() * this.resolution);
       const maskIdx = ry * this.resolution + rx;
 
-      // Only re-snow on cleared playable roads
       if (this.playableMask[maskIdx] === 2) {
         this.ctx.beginPath();
         this.ctx.arc(rx, ry, patchRadius, 0, Math.PI * 2);
         this.ctx.fill();
-
-        // Revert status of center pixel and neighbors
         this.playableMask[maskIdx] = 1;
         reAccumulatedPixels++;
       }
     }
 
     this.ctx.restore();
-    this.texture.needsUpdate = true;
-
     if (reAccumulatedPixels > 0) {
+      this.texture.needsUpdate = true;
       this.clearedSnowPixels = Math.max(0, this.clearedSnowPixels - reAccumulatedPixels * 4);
     }
 
@@ -264,16 +242,22 @@ export class SnowSimulation {
   }
 
   /**
-   * Returns current town road clearance percentage (0 - 100)
+   * Spring Dawn snow melt effect after defeating the Frost King
    */
+  public triggerSpringMelt() {
+    this.ctx.save();
+    this.ctx.globalCompositeOperation = 'destination-out';
+    this.ctx.fillStyle = 'rgba(0,0,0,0.68)';
+    this.ctx.fillRect(0, 0, this.resolution, this.resolution);
+    this.ctx.restore();
+    this.texture.needsUpdate = true;
+  }
+
   public getClearPercentage(): number {
     if (this.totalPlayableSnowPixels === 0) return 0;
     return Math.min(100, (this.clearedSnowPixels / this.totalPlayableSnowPixels) * 100);
   }
 
-  /**
-   * Reset snow coverage
-   */
   public resetSnow() {
     this.ctx.globalCompositeOperation = 'source-over';
     this.ctx.fillStyle = '#ffffff';
@@ -287,8 +271,7 @@ export class SnowSimulation {
       }
     }
 
-    // Reset drifts
-    this.drifts.forEach(d => {
+    this.drifts.forEach((d) => {
       d.health = d.maxHealth;
       d.cleared = false;
       if (d.mesh) {
@@ -296,5 +279,9 @@ export class SnowSimulation {
         d.mesh.scale.set(1, 1, 1);
       }
     });
+  }
+
+  public dispose() {
+    this.texture.dispose();
   }
 }

@@ -75,14 +75,12 @@ const Materials = {
     emissive: 0x991b1b,
     emissiveIntensity: 0.35,
   }),
-  glassTinted: new THREE.MeshPhysicalMaterial({
+  glassTinted: new THREE.MeshStandardMaterial({
     color: 0x38bdf8,
-    roughness: 0.1,
-    metalness: 0.1,
-    transmission: 0.8,
-    ior: 1.5,
+    roughness: 0.12,
+    metalness: 0.45,
     transparent: true,
-    opacity: 0.85,
+    opacity: 0.78,
   }),
   headlightGlow: new THREE.MeshStandardMaterial({
     color: 0xffffff,
@@ -177,22 +175,38 @@ const Materials = {
     roughness: 0.3,
     metalness: 0.1,
   }),
-  icicleIce: new THREE.MeshPhysicalMaterial({
+  icicleIce: new THREE.MeshStandardMaterial({
     color: 0xe0f2fe,
-    roughness: 0.08,
-    transmission: 0.88,
-    ior: 1.31,
+    roughness: 0.12,
+    metalness: 0.25,
     transparent: true,
-    opacity: 0.92,
+    opacity: 0.88,
   }),
-  slickIceSheet: new THREE.MeshPhysicalMaterial({
+  slickIceSheet: new THREE.MeshStandardMaterial({
     color: 0x7dd3fc,
-    roughness: 0.04,
-    metalness: 0.18,
-    transmission: 0.75,
-    ior: 1.33,
+    roughness: 0.08,
+    metalness: 0.42,
     transparent: true,
-    opacity: 0.84,
+    opacity: 0.82,
+  }),
+  graniteRock: new THREE.MeshStandardMaterial({
+    color: 0x475569,
+    roughness: 0.92,
+    metalness: 0.06,
+  }),
+  crateWood: new THREE.MeshStandardMaterial({
+    color: 0x92400e,
+    roughness: 0.78,
+    metalness: 0.08,
+  }),
+  crystalGlow: new THREE.MeshStandardMaterial({
+    color: 0x67e8f9,
+    emissive: 0x0284c7,
+    emissiveIntensity: 0.75,
+    roughness: 0.18,
+    metalness: 0.3,
+    transparent: true,
+    opacity: 0.86,
   }),
 };
 
@@ -523,6 +537,7 @@ export function createCozyCottage(variant: number = 0): THREE.Group {
   const houseLight = new THREE.PointLight(0xfbbf24, 1.2, 9, 1.2);
   houseLight.position.set(0, 1.8, depth / 2 + 1.2);
   group.add(houseLight);
+  group.userData.pointLight = houseLight;
 
   return group;
 }
@@ -606,6 +621,7 @@ export function createStreetLamp(): THREE.Group {
   lampLight.castShadow = false; // Keep high FPS
 
   group.add(base, pole, cage, bulb, cap, lampLight);
+  group.userData.pointLight = lampLight;
   return group;
 }
 
@@ -832,3 +848,182 @@ export function createIcyPatchMesh(radiusX: number = 2.4, radiusZ: number = 2.0)
   return group;
 }
 
+/**
+ * Breakable crystalline snow/ice barrier blocking mountain passes
+ */
+export function createSnowBarrier(width: number = 7.5): THREE.Group {
+  const group = new THREE.Group();
+  const baseMound = new THREE.Mesh(
+    new THREE.BoxGeometry(width, 2.1, 1.8),
+    Materials.snowPure
+  );
+  baseMound.position.y = 1.05;
+  baseMound.castShadow = true;
+  baseMound.receiveShadow = true;
+  group.add(baseMound);
+
+  const spikeCount = 5;
+  for (let i = 0; i < spikeCount; i++) {
+    const spike = new THREE.Mesh(
+      new THREE.ConeGeometry(0.65 + (i % 2) * 0.15, 2.5 + (i % 3) * 0.45, 5),
+      Materials.crystalGlow
+    );
+    const offset = -width * 0.38 + (i / (spikeCount - 1)) * width * 0.76;
+    spike.position.set(offset, 2.0, ((i % 2) - 0.5) * 0.35);
+    spike.rotation.z = (i % 2 === 0 ? 1 : -1) * 0.14;
+    group.add(spike);
+  }
+  return group;
+}
+
+/**
+ * Breakable wooden winter supply crate
+ */
+export function createSupplyCrate(): THREE.Group {
+  const group = new THREE.Group();
+  const box = new THREE.Mesh(new THREE.BoxGeometry(1.15, 1.15, 1.15), Materials.crateWood);
+  box.position.y = 0.58;
+  box.castShadow = true;
+  box.receiveShadow = true;
+
+  const band1 = new THREE.Mesh(new THREE.BoxGeometry(1.2, 0.16, 1.2), Materials.goldSteel);
+  band1.position.y = 0.58;
+  const band2 = new THREE.Mesh(new THREE.BoxGeometry(0.22, 1.2, 1.2), Materials.goldSteel);
+  band2.position.y = 0.58;
+  const snowTop = new THREE.Mesh(new THREE.BoxGeometry(1.12, 0.14, 1.12), Materials.snowPure);
+  snowTop.position.y = 1.18;
+
+  group.add(box, band1, band2, snowTop);
+  return group;
+}
+
+/**
+ * Giant Abominable Bigfoot footprint track in Pine Forest
+ */
+export function createBigfootFootprint(): THREE.Group {
+  const group = new THREE.Group();
+  const trackMat = new THREE.MeshStandardMaterial({
+    color: 0x334155,
+    roughness: 0.9,
+    transparent: true,
+    opacity: 0.72,
+  });
+  const sole = new THREE.Mesh(new THREE.CylinderGeometry(0.48, 0.52, 0.04, 12), trackMat);
+  sole.scale.set(0.85, 1, 1.6);
+  sole.position.y = 0.025;
+  group.add(sole);
+
+  for (let t = -2; t <= 2; t++) {
+    const toe = new THREE.Mesh(new THREE.SphereGeometry(0.14, 8, 6), trackMat);
+    toe.scale.set(1, 0.25, 1.15);
+    toe.position.set(t * 0.16, 0.03, 0.88 - Math.abs(t) * 0.06);
+    group.add(toe);
+  }
+  return group;
+}
+
+/**
+ * Glowing crystal ice monolith for Frost King's Domain
+ */
+export function createIceMonolith(height: number = 6.5): THREE.Group {
+  const group = new THREE.Group();
+  const shaft = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.55, 1.2, height, 6),
+    Materials.crystalGlow
+  );
+  shaft.position.y = height / 2;
+  shaft.rotation.y = Math.PI / 6;
+
+  const baseSnow = new THREE.Mesh(
+    new THREE.ConeGeometry(1.85, 1.2, 7),
+    Materials.snowPure
+  );
+  baseSnow.position.y = 0.55;
+  group.add(baseSnow, shaft);
+  return group;
+}
+
+/**
+ * Snow-capped alpine ridge boulder
+ */
+export function createMountainBoulder(scale: number = 1.0): THREE.Group {
+  const group = new THREE.Group();
+  const rock = new THREE.Mesh(
+    new THREE.DodecahedronGeometry(1.7 * scale, 0),
+    Materials.graniteRock
+  );
+  rock.scale.set(1.25, 0.95, 1.1);
+  rock.position.y = 0.95 * scale;
+  rock.castShadow = true;
+  rock.receiveShadow = true;
+
+  const cap = new THREE.Mesh(
+    new THREE.SphereGeometry(1.35 * scale, 8, 6, 0, Math.PI * 2, 0, Math.PI * 0.45),
+    Materials.snowPure
+  );
+  cap.position.y = 1.25 * scale;
+  cap.scale.set(1.2, 0.65, 1.05);
+  group.add(rock, cap);
+  return group;
+}
+
+/**
+ * Wooden district signpost at crossroads & trails
+ */
+export function createDistrictSignpost(accentHex: number = 0x38bdf8): THREE.Group {
+  const group = new THREE.Group();
+  const post = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.13, 2.5, 8), Materials.warmWood);
+  post.position.y = 1.25;
+  const board = new THREE.Mesh(new THREE.BoxGeometry(1.6, 0.55, 0.14), Materials.warmWood);
+  board.position.y = 2.1;
+  const badgeMat = new THREE.MeshStandardMaterial({
+    color: accentHex,
+    emissive: accentHex,
+    emissiveIntensity: 0.45,
+    roughness: 0.35,
+  });
+  const badge = new THREE.Mesh(new THREE.BoxGeometry(1.35, 0.25, 0.18), badgeMat);
+  badge.position.y = 2.1;
+  const cap = new THREE.Mesh(new THREE.BoxGeometry(1.7, 0.12, 0.22), Materials.snowPure);
+  cap.position.y = 2.42;
+  group.add(post, board, badge, cap);
+  return group;
+}
+
+/**
+ * Rescued villager NPC cheering warmly in Frostpine Village Square
+ */
+export function createRescuedVillager(variant: number = 0): THREE.Group {
+  const group = new THREE.Group();
+  const coatPalette = [0xe11d48, 0x0284c7, 0x16a34a, 0xd97706, 0x7c3aed, 0x0d9488];
+  const coatMat = new THREE.MeshStandardMaterial({
+    color: coatPalette[variant % coatPalette.length],
+    roughness: 0.8,
+  });
+  const skinMat = new THREE.MeshStandardMaterial({ color: 0xfde68a, roughness: 0.7 });
+
+  const body = new THREE.Mesh(new THREE.CapsuleGeometry(0.28, 0.55, 4, 8), coatMat);
+  body.position.y = 0.55;
+  const head = new THREE.Mesh(new THREE.SphereGeometry(0.24, 10, 8), skinMat);
+  head.position.y = 1.15;
+  const beanie = new THREE.Mesh(new THREE.ConeGeometry(0.26, 0.35, 10), Materials.snowPure);
+  beanie.position.y = 1.4;
+  group.add(body, head, beanie);
+  return group;
+}
+
+/**
+ * Frozen ice blockade sealing an unrescued cottage door
+ */
+export function createFrozenDoorSeal(): THREE.Group {
+  const group = new THREE.Group();
+  const block = new THREE.Mesh(new THREE.BoxGeometry(1.6, 1.8, 0.7), Materials.crystalGlow);
+  block.position.y = 0.9;
+  const drift = new THREE.Mesh(
+    new THREE.SphereGeometry(1.15, 10, 6, 0, Math.PI * 2, 0, Math.PI * 0.5),
+    Materials.snowPure
+  );
+  drift.scale.set(1.25, 0.65, 0.8);
+  group.add(block, drift);
+  return group;
+}

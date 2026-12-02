@@ -101,16 +101,16 @@
 
 
 .safe-bottom {
-  padding-bottom: max(24px, env(safe-area-inset-bottom));
+  padding-bottom: max(10px, env(safe-area-inset-bottom));
 }
 .safe-top {
-  padding-top: max(12px, env(safe-area-inset-top));
+  padding-top: max(10px, env(safe-area-inset-top));
 }
 .safe-left {
-  padding-left: max(12px, env(safe-area-inset-left));
+  padding-left: max(10px, env(safe-area-inset-left));
 }
 .safe-right {
-  padding-right: max(12px, env(safe-area-inset-right));
+  padding-right: max(10px, env(safe-area-inset-right));
 }
 .mobile-game-canvas {
   touch-action: none;

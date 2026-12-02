@@ -1,5 +1,6 @@
 import React, { useEffect, useRef } from 'react';
 import { GameEngine } from '../game/gameEngine';
+import { getMobileProfile } from '../game/mobile';
 
 interface ScreenSpaceSnowProps {
   engineRef: React.RefObject<GameEngine | null>;
@@ -42,8 +43,7 @@ export const ScreenSpaceSnow: React.FC<ScreenSpaceSnowProps> = ({
     };
     window.addEventListener('resize', handleResize);
 
-    // Particle pool: 120 particles for optimal smoothness
-    const PARTICLE_COUNT = 130;
+    const PARTICLE_COUNT = getMobileProfile().isMobile ? 65 : 115;
     const particles: ScreenParticle[] = [];
 
     for (let i = 0; i < PARTICLE_COUNT; i++) {

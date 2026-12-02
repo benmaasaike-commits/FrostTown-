@@ -1,10 +1,19 @@
 export type GameMode = 'campaign' | 'zen';
 
-export type GameState = 'title' | 'playing' | 'paused' | 'garage' | 'victory' | 'leaderboard';
+export type GameState = 'title' | 'playing' | 'paused' | 'garage' | 'victory' | 'defeat' | 'leaderboard';
 
-export type TimeOfDay = 'morning' | 'sunset' | 'night';
+export type TimeOfDay = 'morning' | 'sunset' | 'night' | 'dawn';
 
 export type WeatherType = 'clear' | 'flurries' | 'steady' | 'blizzard';
+
+export type DistrictId = 'village' | 'forest' | 'lake' | 'mountain' | 'domain';
+
+export interface DistrictInfo {
+  id: DistrictId;
+  name: string;
+  subtitle: string;
+  accentColor: string;
+}
 
 export interface WeatherForecastItem {
   type: WeatherType;
@@ -31,11 +40,16 @@ export interface WeatherState {
 export interface VehicleUpgrades {
   plowWidth: number; // Level 1-4: 1.8m to 3.8m
   enginePower: number; // Level 1-4: Top speed and acceleration
-  tireTraction: number; // Level 1-3: Grip on ice and packed snow, prevents spinouts
-  heatedBlade: number; // Level 0-2: Vaporizes ice, steam effects, melts faster
+  tireTraction: number; // Level 1-3: Grip on ice and packed snow
+  heatedBlade: number; // Level 0-2: Vaporizes ice, melts barriers faster
   snowChute: number; // Level 0-2: Launches snow plumes, combo extension
-  gritSpreader: number; // Level 0-2: Deposits road salt/grit, drastically slows down snow re-accumulation!
+  gritSpreader: number; // Level 0-2: Slows down snow re-accumulation
   turboTank: number; // Level 1-3: Boost capacity and rapid refill
+  // Combat & Adventure Upgrades
+  hullArmor: number; // Level 1-4: Max Health (100 -> 200) & faster heal
+  frostBlade: number; // Level 1-4: Plow Smash melee damage & knockback
+  snowCannon: number; // Level 1-4: Snowball power & rapid fire
+  cryoCore: number; // Level 1-4: Frostburst AoE/damage & Dodge thruster cooldown
 }
 
 export interface VisualCustomization {
@@ -69,7 +83,7 @@ export interface Mission {
   bonusObjective?: string;
   rewardCoins: number;
   timeLimitSeconds?: number;
-  targetBuryPoints?: number; // e.g. unbury stranded snowmen or cars
+  targetBuryPoints?: number;
 }
 
 export interface FloatingText {
@@ -116,3 +130,27 @@ export interface EnvironmentalObstacleData {
   isMelted?: boolean;
 }
 
+export interface StorySaveProgress {
+  missionIndex: number;
+  rescuedHouseIds: string[];
+  clearedBarrierIds: string[];
+  bigfootMinibossDefeated: boolean;
+  bossDefeated: boolean;
+}
+
+export interface GameSettingsSave {
+  isMuted: boolean;
+  musicEnabled: boolean;
+  hapticsEnabled: boolean;
+  cameraView: 'iso' | 'chase' | 'top';
+  timeOfDay: TimeOfDay;
+}
+
+export interface PersistentSaveData {
+  version: number;
+  coins: number;
+  upgrades: VehicleUpgrades;
+  customization: VisualCustomization;
+  story: StorySaveProgress;
+  settings: GameSettingsSave;
+}

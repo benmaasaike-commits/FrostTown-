@@ -59,9 +59,9 @@ const CHALLENGE_TEMPLATES: Array<{
   },
   {
     type: 'unbury',
-    title: 'Relic Rescuer',
-    desc: (target) => `Unearth ${target} stranded snowmen or buried vintage cars`,
-    icon: '🚗',
+    title: 'Frostpine Rescuer',
+    desc: (target) => `Rescue ${target} trapped neighbors, snowmen, or buried vehicles`,
+    icon: '🛟',
     targetOptions: [2, 3, 4],
     rewardOptions: [400, 550, 700],
   },

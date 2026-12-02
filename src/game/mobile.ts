@@ -3,28 +3,60 @@ export interface MobileProfile {
   isTablet: boolean;
   isTouch: boolean;
   isLowEnd: boolean;
+  isSoftwareGl: boolean;
   pixelRatioCap: number;
   shadowMapSize: number;
+  enableShadows: boolean;
+  maxParticles: number;
+  snowFallCount: number;
+  snowGridRes: number;
+  chunkCullDistance: number;
+  maxActivePointLights: number;
 }
 
-export function getMobileProfile(): MobileProfile {
-  const nav = navigator as Navigator & { deviceMemory?: number; maxTouchPoints?: number };
-  const width = Math.min(window.innerWidth, window.innerHeight);
-  const isTouch = (nav.maxTouchPoints ?? 0) > 0 || 'ontouchstart' in window;
-  const isMobile = isTouch && width <= 900;
-  const isTablet = isTouch && width > 600 && width <= 1200;
+export function detectSoftwareWebGL(gl: WebGLRenderingContext | WebGL2RenderingContext | null): boolean {
+  if (!gl) return false;
+  try {
+    const ext = gl.getExtension('WEBGL_debug_renderer_info');
+    const renderer = ext
+      ? String(gl.getParameter(ext.UNMASKED_RENDERER_WEBGL) || '')
+      : String(gl.getParameter(gl.RENDERER) || '');
+    return /SwiftShader|llvmpipe|Software|Mesa OffScreen/i.test(renderer);
+  } catch {
+    return false;
+  }
+}
+
+export function getMobileProfile(isSoftwareGl: boolean = false): MobileProfile {
+  const nav = (typeof navigator !== 'undefined' ? navigator : {}) as Navigator & {
+    deviceMemory?: number;
+    maxTouchPoints?: number;
+  };
+  const winW = typeof window !== 'undefined' ? window.innerWidth : 1024;
+  const winH = typeof window !== 'undefined' ? window.innerHeight : 768;
+  const shortSide = Math.min(winW, winH);
+  const isTouch = (nav.maxTouchPoints ?? 0) > 0 || (typeof window !== 'undefined' && 'ontouchstart' in window);
+  const isMobile = isTouch && shortSide <= 900;
+  const isTablet = isTouch && shortSide > 600 && shortSide <= 1200;
   const cores = nav.hardwareConcurrency ?? 4;
   const memory = nav.deviceMemory ?? 4;
 
-  const isLowEnd = isMobile && (cores <= 4 || memory <= 3 || width <= 480);
+  const isLowEnd = isSoftwareGl || (isMobile && (cores <= 4 || memory <= 3 || shortSide <= 430));
 
   return {
     isMobile,
     isTablet,
     isTouch,
     isLowEnd,
-    pixelRatioCap: isLowEnd ? 1.15 : isMobile ? 1.35 : 1.75,
-    shadowMapSize: isLowEnd ? 512 : isMobile ? 1024 : 2048,
+    isSoftwareGl,
+    pixelRatioCap: isSoftwareGl ? 1.0 : isLowEnd ? 1.15 : isMobile ? 1.4 : 1.75,
+    shadowMapSize: isLowEnd ? 512 : isMobile ? 1024 : 1536,
+    enableShadows: !isLowEnd && !isSoftwareGl,
+    maxParticles: isLowEnd ? 220 : isMobile ? 360 : 600,
+    snowFallCount: isLowEnd ? 260 : isMobile ? 420 : 800,
+    snowGridRes: isLowEnd ? 384 : 512,
+    chunkCullDistance: isLowEnd ? 58 : isMobile ? 74 : 105,
+    maxActivePointLights: isLowEnd ? 2 : isMobile ? 4 : 8,
   };
 }
 
