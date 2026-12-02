@@ -87,21 +87,21 @@ export const AdventureHUD: React.FC<AdventureHUDProps> = ({ engineRef, visible }
             className="min-h-14 min-w-24 rounded-2xl border border-white/15 bg-slate-900/80 px-3 py-2 text-xs font-black text-white shadow-xl backdrop-blur-md active:scale-95"
           >
             ❄️ SMASH
-            <span className="block text-[9px] text-slate-400">Z</span>
+            <span className="hidden sm:block text-[9px] text-slate-400">Z</span>
           </button>
           <button
             onPointerDown={() => run('snowball')}
             className="min-h-14 min-w-24 rounded-2xl border border-sky-300/20 bg-sky-400/15 px-3 py-2 text-xs font-black text-sky-100 shadow-xl backdrop-blur-md active:scale-95"
           >
             ☃️ SNOWBALL
-            <span className="block text-[9px] text-slate-400">X</span>
+            <span className="hidden sm:block text-[9px] text-slate-400">X</span>
           </button>
           <button
             onPointerDown={() => run('special')}
             className="min-h-14 min-w-24 rounded-2xl border border-cyan-300/25 bg-cyan-400/20 px-3 py-2 text-xs font-black text-cyan-50 shadow-xl backdrop-blur-md active:scale-95"
           >
             ⚡ FROSTBURST
-            <span className="block text-[9px] text-slate-400">B</span>
+            <span className="hidden sm:block text-[9px] text-slate-400">B</span>
           </button>
         </div>
       </div>
