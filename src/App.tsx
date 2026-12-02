@@ -136,6 +136,7 @@ export default function App() {
   const handleEngineReady = (engine: GameEngine) => {
     engineRef.current = engine;
     setActiveMission(engine.missions[0]);
+    setEngineReady(true);
   };
 
   // Keyboard controls for game shell navigation
@@ -351,7 +352,7 @@ export default function App() {
 
   return (
     <div className="relative w-screen h-screen overflow-hidden bg-slate-950 font-sans text-slate-100 select-none">
-      <MobileOrientationGate visible={mobile && gameState === 'playing'} />
+      {!bootComplete && <GleeLoadingScreen brand={GLEE_BRAND} progress={bootProgress} />}\n      <MobileOrientationGate visible={mobile && gameState === 'playing'} />
       {/* 3D Scene Viewport */}
       <GameCanvas
         callbacks={{
@@ -360,6 +361,7 @@ export default function App() {
           onMissionProgress,
           onFloatingText,
           onWeatherUpdate,
+          onAdventureDefeat: () => setGameState('defeat'),
         }}
         onEngineReady={handleEngineReady}
       />
@@ -411,7 +413,19 @@ export default function App() {
             onToggleCamera={toggleCamera}
           />
           <AdventureHUD engineRef={engineRef} visible={gameState === 'playing'} />
+          <OfflineIndicator />
         </>
+      )}
+
+      {gameState === 'defeat' && (
+        <DefeatModal
+          missionTitle={engineRef.current?.adventure?.getState().missionTitle || 'Frostpine Village'}
+          onRespawn={() => {
+            engineRef.current?.respawnAtVillage();
+            setGameState('playing');
+          }}
+          onReturnTitle={returnToTitle}
+        />
       )}
 
       {/* Garage / Workshop Modal */}
