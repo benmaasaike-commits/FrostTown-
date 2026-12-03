@@ -1,6 +1,7 @@
-import { PersistentSaveData, VehicleUpgrades, VisualCustomization } from './types';
+import { PersistentSaveData, StorySaveProgress, VehicleUpgrades, VisualCustomization } from './types';
 
 const SAVE_KEY = 'glee_frostpine_save_v2';
+const LEGACY_SAVE_KEY = 'glee_frostpine_save_v1';
 
 export const DEFAULT_UPGRADES: VehicleUpgrades = {
   plowWidth: 1,
@@ -36,9 +37,10 @@ export const DEFAULT_SAVE: PersistentSaveData = {
 
 export function loadSaveData(): PersistentSaveData {
   try {
-    const raw = localStorage.getItem(SAVE_KEY);
+    const raw = localStorage.getItem(SAVE_KEY) ?? localStorage.getItem(LEGACY_SAVE_KEY);
     if (!raw) return cloneDefault();
     const parsed = JSON.parse(raw) as Partial<PersistentSaveData>;
+    const parsedStory = (parsed.story || {}) as Partial<StorySaveProgress> & { bossDefeated?: boolean };
     return {
       version: 2,
       coins: typeof parsed.coins === 'number' && parsed.coins >= 0 ? Math.floor(parsed.coins) : DEFAULT_SAVE.coins,
@@ -47,8 +49,8 @@ export function loadSaveData(): PersistentSaveData {
       story: {
         ...DEFAULT_SAVE.story,
         ...(parsed.story || {}),
-        frostKingDefeated: Boolean(parsed.story?.frostKingDefeated ?? parsed.story?.bossDefeated ?? false),
-        krampusDefeated: Boolean(parsed.story?.krampusDefeated ?? false),
+        frostKingDefeated: Boolean(parsedStory.frostKingDefeated ?? parsedStory.bossDefeated ?? false),
+        krampusDefeated: Boolean(parsedStory.krampusDefeated ?? false),
         rescuedHouseIds: Array.isArray(parsed.story?.rescuedHouseIds) ? parsed.story.rescuedHouseIds : [],
       },
       settings: { ...DEFAULT_SAVE.settings, ...(parsed.settings || {}) },
