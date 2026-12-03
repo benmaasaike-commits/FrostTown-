@@ -260,6 +260,8 @@ export class AdventureSystem {
     totalNeighbors: RESCUE_HOUSES.length,
     enemiesAlive: 0,
     bossVisible: false,
+    bossKind: null,
+    bossName: '',
     bossHealth: 0,
     bossMaxHealth: 0,
     bossPhase: 1,
