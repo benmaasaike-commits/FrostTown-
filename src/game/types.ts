@@ -141,6 +141,8 @@ export interface GameSettingsSave {
   timeOfDay: TimeOfDay;
 }
 
+export type AdventureBossKind = 'frostKing' | 'krampus';
+
 export interface PersistentSaveData {
   version: number;
   coins: number;
