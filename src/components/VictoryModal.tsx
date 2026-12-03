@@ -14,6 +14,7 @@ interface VictoryModalProps {
   onNextMission: () => void;
   onContinuePlowing: () => void;
   onOpenLeaderboard: () => void;
+  isFinal?: boolean;
 }
 
 export const VictoryModal: React.FC<VictoryModalProps> = ({
@@ -26,6 +27,7 @@ export const VictoryModal: React.FC<VictoryModalProps> = ({
   onNextMission,
   onContinuePlowing,
   onOpenLeaderboard,
+  isFinal = false,
 }) => {
   const [rankingResult, setRankingResult] = useState<{ rank: number; title: string; badge: string } | null>(null);
 
@@ -66,7 +68,7 @@ export const VictoryModal: React.FC<VictoryModalProps> = ({
         </div>
 
         <div className="text-xs font-bold uppercase tracking-wider text-amber-400 mb-1">
-          Contract Complete!
+          {isFinal ? 'Winter Fun Restored!' : 'Contract Complete!'}
         </div>
         <h2 className="text-2xl sm:text-3xl font-black text-white">{mission.title}</h2>
 
@@ -111,7 +113,7 @@ export const VictoryModal: React.FC<VictoryModalProps> = ({
             onClick={onNextMission}
             className="w-full py-3 bg-gradient-to-r from-amber-500 to-amber-600 hover:from-amber-400 hover:to-amber-500 text-slate-950 font-black rounded-2xl text-sm transition-transform active:scale-98 shadow-xl shadow-amber-950/40 cursor-pointer"
           >
-            Next District Contract ➔
+  {isFinal ? 'Return to Frostpine Village' : 'Next District Contract ➔'}
           </button>
 
           <button
