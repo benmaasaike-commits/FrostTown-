@@ -129,7 +129,8 @@ export interface EnvironmentalObstacleData {
 export interface StorySaveProgress {
   missionIndex: number;
   rescuedHouseIds: string[];
-  bossDefeated: boolean;
+  frostKingDefeated: boolean;
+  krampusDefeated: boolean;
 }
 
 export interface GameSettingsSave {
