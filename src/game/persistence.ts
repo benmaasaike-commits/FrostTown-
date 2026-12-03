@@ -1,6 +1,6 @@
 import { PersistentSaveData, VehicleUpgrades, VisualCustomization } from './types';
 
-const SAVE_KEY = 'glee_frostpine_save_v1';
+const SAVE_KEY = 'glee_frostpine_save_v2';
 
 export const DEFAULT_UPGRADES: VehicleUpgrades = {
   plowWidth: 1,
@@ -20,11 +20,11 @@ export const DEFAULT_CUSTOMIZATION: VisualCustomization = {
 };
 
 export const DEFAULT_SAVE: PersistentSaveData = {
-  version: 1,
+  version: 2,
   coins: 150,
   upgrades: { ...DEFAULT_UPGRADES },
   customization: { ...DEFAULT_CUSTOMIZATION },
-  story: { missionIndex: 0, rescuedHouseIds: [], bossDefeated: false },
+  story: { missionIndex: 0, rescuedHouseIds: [], frostKingDefeated: false, krampusDefeated: false },
   settings: {
     isMuted: false,
     musicEnabled: true,
@@ -40,13 +40,15 @@ export function loadSaveData(): PersistentSaveData {
     if (!raw) return cloneDefault();
     const parsed = JSON.parse(raw) as Partial<PersistentSaveData>;
     return {
-      version: 1,
+      version: 2,
       coins: typeof parsed.coins === 'number' && parsed.coins >= 0 ? Math.floor(parsed.coins) : DEFAULT_SAVE.coins,
       upgrades: { ...DEFAULT_UPGRADES, ...(parsed.upgrades || {}) },
       customization: { ...DEFAULT_CUSTOMIZATION, ...(parsed.customization || {}) },
       story: {
         ...DEFAULT_SAVE.story,
         ...(parsed.story || {}),
+        frostKingDefeated: Boolean(parsed.story?.frostKingDefeated ?? parsed.story?.bossDefeated ?? false),
+        krampusDefeated: Boolean(parsed.story?.krampusDefeated ?? false),
         rescuedHouseIds: Array.isArray(parsed.story?.rescuedHouseIds) ? parsed.story.rescuedHouseIds : [],
       },
       settings: { ...DEFAULT_SAVE.settings, ...(parsed.settings || {}) },
@@ -76,7 +78,7 @@ export function updateSaveData(partial: Partial<PersistentSaveData>): Persistent
 
 export function resetStoryProgress(): PersistentSaveData {
   return updateSaveData({
-    story: { missionIndex: 0, rescuedHouseIds: [], bossDefeated: false },
+    story: { missionIndex: 0, rescuedHouseIds: [], frostKingDefeated: false, krampusDefeated: false },
   });
 }
 
