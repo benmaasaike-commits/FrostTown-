@@ -72,6 +72,7 @@ export const COMBAT_CONFIG = {
     meleeSnowmanDamage: 24,
     meleeBigfootDamage: 32,
     meleeFrostKingDamage: 80,
+    meleeKrampusDamage: 95,
     snowballCooldown: 0.26,
     snowballDamage: 45,
     snowballSpeed: 16,
