@@ -1440,7 +1440,10 @@ export class GameEngine {
             this.callbacks.onMissionProgress(mission, true);
           }
           if (index === 3) {
-            this.triggerFloatingText('🌤️ Frostpine can breathe again!', '#4ade80', 1.5);
+            this.triggerFloatingText('🌤️ Frostpine can breathe again — but protect the winter fun!', '#4ade80', 1.5);
+          }
+          if (index === 4) {
+            this.triggerFloatingText('🎁 WINTER FUN RESTORED! Frostpine celebrates!', '#fbbf24', 1.6);
           }
         },
         () => {
