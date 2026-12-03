@@ -107,12 +107,13 @@ export default function App() {
 
   const onMissionProgress = useCallback((mission: Mission, completed: boolean) => {
     if (!completed || gameState !== 'playing') return;
+    if (mission.id !== 'm4' && mission.id !== 'm5') {
+      setActiveMission(mission);
+      return;
+    }
     setCompletedMission(mission);
     if (engineRef.current) engineRef.current.isPaused = true;
     setGameState('victory');
-    if (mission.id !== 'm5') {
-      setActiveMission(mission);
-    }
   }, [gameState]);
 
   const onFloatingText = useCallback((item: FloatingText) => {
@@ -296,6 +297,10 @@ export default function App() {
       updateSaveData({ coins: engineRef.current.coins });
     }
     if (completedMission?.id === 'm5') {
+      if (engineRef.current) {
+        engineRef.current.isTitleScreen = true;
+        engineRef.current.isPaused = false;
+      }
       setCompletedMission(null);
       setGameState('title');
       return;
