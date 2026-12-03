@@ -263,7 +263,9 @@ export class AdventureSystem {
     bossHealth: 0,
     bossMaxHealth: 0,
     bossPhase: 1,
-    bossDefeated: false,
+    bossPhase: 1,
+    frostKingDefeated: false,
+    krampusDefeated: false,
     playerHealth: GAMEPLAY_CONFIG.baseHealth,
   };
 
