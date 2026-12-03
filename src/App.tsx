@@ -107,13 +107,12 @@ export default function App() {
 
   const onMissionProgress = useCallback((mission: Mission, completed: boolean) => {
     if (!completed || gameState !== 'playing') return;
-    if (mission.id === 'm4') {
-      setCompletedMission(mission);
-      setGameState('victory');
-      if (engineRef.current) engineRef.current.isPaused = true;
-      return;
+    setCompletedMission(mission);
+    if (engineRef.current) engineRef.current.isPaused = true;
+    setGameState('victory');
+    if (mission.id !== 'm5') {
+      setActiveMission(mission);
     }
-    setActiveMission(mission);
   }, [gameState]);
 
   const onFloatingText = useCallback((item: FloatingText) => {
@@ -204,7 +203,8 @@ export default function App() {
     if (mobile) void enterMobileFullscreen();
     if (engineRef.current) {
       engineRef.current.startGame(mode);
-      setActiveMission(mode === 'campaign' ? engineRef.current.missions[engineRef.current.currentMissionIndex] : null);
+      const adventureIndex = engineRef.current.adventure?.getState().missionIndex ?? engineRef.current.currentMissionIndex;
+      setActiveMission(mode === 'campaign' ? engineRef.current.missions[adventureIndex] : null);
     }
     setGameState('playing');
   };
@@ -293,9 +293,16 @@ export default function App() {
     if (completedMission) {
       engineRef.current.coins += completedMission.rewardCoins;
       setCoins(engineRef.current.coins);
+      updateSaveData({ coins: engineRef.current.coins });
+    }
+    if (completedMission?.id === 'm5') {
+      setCompletedMission(null);
+      setGameState('title');
+      return;
     }
     engineRef.current.nextMission();
-    setActiveMission(engineRef.current.missions[engineRef.current.currentMissionIndex]);
+    const adventureIndex = engineRef.current.adventure?.getState().missionIndex ?? engineRef.current.currentMissionIndex;
+    setActiveMission(engineRef.current.missions[adventureIndex]);
     setCompletedMission(null);
     setGameState('playing');
   };
@@ -477,6 +484,7 @@ export default function App() {
           currentScore={currentScore}
           maxCombo={combo}
           timeSeconds={engineRef.current ? Math.round(engineRef.current.missionElapsedSeconds) : 60}
+          isFinal={completedMission.id === 'm5'}
           onNextMission={handleNextMission}
           onContinuePlowing={handleContinuePlowing}
           onOpenLeaderboard={openLeaderboard}
