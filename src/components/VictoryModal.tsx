@@ -68,7 +68,7 @@ export const VictoryModal: React.FC<VictoryModalProps> = ({
         </div>
 
         <div className="text-xs font-bold uppercase tracking-wider text-amber-400 mb-1">
-          {isFinal ? 'Winter Fun Restored!' : 'Contract Complete!'}
+          {isFinal ? 'Winter Fun Restored!' : 'Chapter Complete!'}
         </div>
         <h2 className="text-2xl sm:text-3xl font-black text-white">{mission.title}</h2>
 
@@ -80,7 +80,9 @@ export const VictoryModal: React.FC<VictoryModalProps> = ({
         )}
 
         <p className="text-xs text-slate-400 mb-4">
-          Frostpine Village thanks you for keeping the roads safe despite the snow accumulation!
+          {isFinal
+            ? 'The toys, laughter, and winter fun are back. Frostpine can finally celebrate.'
+            : 'The storm has been pushed back. Your next district contract is waiting.'}
         </p>
 
         {/* Stats card */}
