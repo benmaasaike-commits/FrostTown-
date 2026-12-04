@@ -571,7 +571,7 @@ export default function App() {
       {/* Victory Celebration Modal (Boss Defeated) */}
       {gameState === 'victory' && (
         <VictoryModal
-          missionTitle={adventureState?.missionTitle || 'Krampus: Stealer of Winter Fun'}
+          missionTitle={adventureState?.missionTitle || 'A Warm Dawn'}
           district={district.name}
           clearancePct={clearancePct}
           rewardCoins={3000}
