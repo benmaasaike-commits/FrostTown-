@@ -11,6 +11,13 @@ import {
   updateKrampusAI,
 } from './krampusBoss';
 import {
+  SCROOGE_CONFIG,
+  createScroogeMesh,
+  createScroogeTollPlaza,
+  updateScroogeAI,
+} from './scroogeBoss';
+import { getScroogeSoldierSpeedMultiplier } from './scroogeLogic';
+import {
   createBigfootFootprint,
   createCozyCottage,
   createFrozenDoorSeal,
@@ -30,6 +37,7 @@ export type EnemyTier =
   | 'bigfoot'
   | 'bigfoot_miniboss'
   | 'frostKing'
+  | 'scrooge'
   | 'krampus';
 
 interface Enemy {
@@ -56,6 +64,9 @@ interface Enemy {
   spawnX: number;
   spawnZ: number;
   dead: boolean;
+  commandedBy?: 'scrooge';
+  shieldBubble?: THREE.Mesh;
+  orbitCoins?: THREE.Group;
   crackMeshes?: THREE.Mesh[];
   coreMesh?: THREE.Mesh;
   satellites?: THREE.Group;
@@ -66,7 +77,7 @@ interface Enemy {
 interface PooledProjectile {
   active: boolean;
   fromPlayer: boolean;
-  kind: 'snowball' | 'ice_shard' | 'toy_ember';
+  kind: 'snowball' | 'ice_shard' | 'toy_ember' | 'scrooge_coin';
   mesh: THREE.Mesh;
   x: number;
   y: number;
@@ -132,7 +143,7 @@ export interface SupplyCrateItem {
 }
 
 export interface NearbyActionPrompt {
-  type: 'rescue' | 'barrier' | 'crate' | 'awaken_boss' | 'awaken_krampus';
+  type: 'rescue' | 'barrier' | 'crate' | 'awaken_boss' | 'awaken_scrooge' | 'awaken_krampus';
   label: string;
   sublabel: string;
 }
@@ -151,12 +162,15 @@ export interface AdventureState {
   totalNeighbors: number;
   enemiesAlive: number;
   bossVisible: boolean;
-  bossKind: 'frostKing' | 'krampus' | null;
+  bossKind: 'frostKing' | 'scrooge' | 'krampus' | null;
   bossName: string;
+  bossShieldActive: boolean;
+  scroogeSoldiersAlive: number;
   bossPhase: number;
   bossHealth: number;
   bossMaxHealth: number;
   bossDefeated: boolean;
+  scroogeDefeated: boolean;
   krampusDefeated: boolean;
   playerHealth: number;
   playerMaxHealth: number;
@@ -188,6 +202,7 @@ SHARED_RING_GEOM.rotateX(-Math.PI / 2);
 const SHARED_SLASH_GEOM = new THREE.BoxGeometry(2.4, 0.22, 0.55);
 const SHARED_SNOWBALL_GEOM = new THREE.IcosahedronGeometry(0.32, 1);
 const SHARED_ICESHARD_GEOM = new THREE.OctahedronGeometry(0.42, 0);
+const SHARED_COIN_GEOM = new THREE.CylinderGeometry(0.18, 0.18, 0.05, 10);
 
 function collectMeshesAndMaterials(root: THREE.Group): {
   materials: THREE.MeshStandardMaterial[];
@@ -478,7 +493,10 @@ export class AdventureSystem {
     bossHealth: 0,
     bossMaxHealth: 0,
     bossDefeated: false,
+    scroogeDefeated: false,
     krampusDefeated: false,
+    bossShieldActive: false,
+    scroogeSoldiersAlive: 0,
     playerHealth: 100,
     playerMaxHealth: 100,
     attackCooldownPct: 0,
@@ -513,6 +531,7 @@ export class AdventureSystem {
   private zenRespawnTimer = 0;
   private kingSpawned = false;
   private krampusSpawned = false;
+  private scroogeSpawned = false;
   private minibossSpawned = false;
   private nextEnemyId = 0;
   private worldBounds = 86;
@@ -697,7 +716,13 @@ export class AdventureSystem {
       });
     });
 
-    // 3. Breakable Supply Crates across all districts
+    // 3. Scrooge's toll plaza on the mountain road
+    const scroogePlaza = createScroogeTollPlaza();
+    scroogePlaza.position.set(SCROOGE_CONFIG.plazaX, 0, SCROOGE_CONFIG.plazaZ);
+    this.scene.add(scroogePlaza);
+    this.worldDecor.push(scroogePlaza);
+
+    // 4. Breakable Supply Crates across all districts
     const crateCoords: Array<{ x: number; z: number; heal: boolean }> = [
       { x: 10, z: 8, heal: false },
       { x: -12, z: -8, heal: true },
@@ -782,6 +807,7 @@ export class AdventureSystem {
     }
     this.state.minibossDefeated = Boolean(saved.bigfootMinibossDefeated);
     this.state.bossDefeated = Boolean(saved.bossDefeated);
+    this.state.scroogeDefeated = Boolean(saved.scroogeDefeated);
     this.state.krampusDefeated = Boolean(saved.krampusDefeated);
 
     if (saved.missionIndex > 0) {
@@ -850,13 +876,15 @@ export class AdventureSystem {
     }
   }
 
-  public spawnEnemy(kind: EnemyTier, x: number, z: number): Enemy {
+  public spawnEnemy(kind: EnemyTier, x: number, z: number, commandedBy?: 'scrooge'): Enemy {
     let mesh: THREE.Group;
     let cracks: THREE.Mesh[] | undefined;
     let coreMesh: THREE.Mesh | undefined;
     let satellites: THREE.Group | undefined;
     let bellMesh: THREE.Mesh | undefined;
     let sackGroup: THREE.Group | undefined;
+    let shieldBubble: THREE.Mesh | undefined;
+    let orbitCoins: THREE.Group | undefined;
 
     if (kind === 'frostKing') {
       const built = makeFrostKingGroup();
@@ -864,6 +892,11 @@ export class AdventureSystem {
       cracks = built.cracks;
       coreMesh = built.core;
       satellites = built.satellites;
+    } else if (kind === 'scrooge') {
+      const built = createScroogeMesh();
+      mesh = built.group;
+      shieldBubble = built.shieldBubble;
+      orbitCoins = built.orbitCoins;
     } else if (kind === 'krampus') {
       const built = createKrampusMesh();
       mesh = built.group;
@@ -884,6 +917,7 @@ export class AdventureSystem {
       bigfoot: { hp: 220, scale: 1.05, radius: 1.45, name: 'Abominable Bigfoot' },
       bigfoot_miniboss: { hp: 520, scale: 1.38, radius: 1.85, name: 'Gorg the Abominable Brute' },
       frostKing: { hp: 2200, scale: 1.0, radius: 3.4, name: 'THE FROST KING' },
+      scrooge: { hp: SCROOGE_CONFIG.hp, scale: 1.0, radius: SCROOGE_CONFIG.radius, name: SCROOGE_CONFIG.name },
       krampus: {
         hp: KRAMPUS_CONFIG.hp,
         scale: KRAMPUS_CONFIG.scale,
@@ -923,6 +957,9 @@ export class AdventureSystem {
       spawnX: x,
       spawnZ: z,
       dead: false,
+      commandedBy,
+      shieldBubble,
+      orbitCoins,
       crackMeshes: cracks,
       coreMesh,
       satellites,
@@ -942,6 +979,18 @@ export class AdventureSystem {
       this.state.storyBeat = 'The colossal Frost King rises! Dodge his ice slams and shatter the cube!';
       soundManager.playBossRoar();
       haptics.bossPhase();
+    } else if (kind === 'scrooge') {
+      this.state.bossVisible = true;
+      this.state.bossKind = 'scrooge';
+      this.state.bossName = SCROOGE_CONFIG.name;
+      this.state.bossPhase = 1;
+      this.state.bossHealth = st.hp;
+      this.state.bossMaxHealth = st.hp;
+      this.state.bossShieldActive = this.countCommandedScroogeSoldiers() > 0;
+      this.state.scroogeSoldiersAlive = this.countCommandedScroogeSoldiers();
+      this.state.storyBeat = 'Scrooge guards the mountain road and demands 500 coins per flake!';
+      soundManager.playBossRoar();
+      haptics.bossPhase();
     } else if (kind === 'krampus') {
       this.state.bossVisible = true;
       this.state.bossKind = 'krampus';
@@ -955,6 +1004,10 @@ export class AdventureSystem {
     }
 
     return enemy;
+  }
+
+  private countCommandedScroogeSoldiers(): number {
+    return this.enemies.filter((e) => !e.dead && e.commandedBy === 'scrooge').length;
   }
 
   public syncMaxHealth() {
