@@ -57,6 +57,7 @@ interface Enemy {
   attackCooldown: number;
   specialCooldown: number;
   telegraphTimer: number;
+  rallyTimer: number;
   hitCooldown: number;
   hitFlash: number;
   stun: number;
@@ -950,6 +951,7 @@ export class AdventureSystem {
       attackCooldown: 0.4 + Math.random() * 0.8,
       specialCooldown: 3.0 + Math.random() * 1.5,
       telegraphTimer: 0,
+      rallyTimer: 5.0,
       hitCooldown: 0,
       hitFlash: 0,
       stun: 0,
