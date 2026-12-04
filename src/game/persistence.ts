@@ -116,7 +116,7 @@ export function loadSaveData(): PersistentSaveData {
 
     const parsed = JSON.parse(raw) as Partial<PersistentSaveData> & { story?: LegacyStoryInput };
     const migrated: PersistentSaveData = {
-      version: 2,
+      version: 3,
       coins: typeof parsed.coins === 'number' && parsed.coins >= 0 ? Math.floor(parsed.coins) : DEFAULT_SAVE_DATA.coins,
       upgrades: {
         ...DEFAULT_UPGRADES,
