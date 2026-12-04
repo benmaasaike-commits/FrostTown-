@@ -6,6 +6,7 @@ interface PauseModalProps {
   onRestart: () => void;
   onReturnTitle: () => void;
   onOpenLeaderboard: () => void;
+  onOpenHowToPlay: () => void;
   isMuted: boolean;
   isMusicEnabled: boolean;
   onToggleMute: () => void;
@@ -17,6 +18,7 @@ export const PauseModal: React.FC<PauseModalProps> = ({
   onRestart,
   onReturnTitle,
   onOpenLeaderboard,
+  onOpenHowToPlay,
   isMuted,
   isMusicEnabled,
   onToggleMute,
@@ -41,6 +43,14 @@ export const PauseModal: React.FC<PauseModalProps> = ({
             className="w-full min-h-[46px] py-3 bg-amber-500 hover:bg-amber-400 text-slate-950 font-black rounded-2xl text-sm transition-transform active:scale-98 shadow-lg cursor-pointer"
           >
             Resume Adventure
+          </button>
+
+          <button
+            type="button"
+            onClick={onOpenHowToPlay}
+            className="w-full min-h-[44px] py-2.5 bg-sky-500/10 hover:bg-sky-500/20 text-sky-200 font-bold rounded-2xl text-xs transition-colors cursor-pointer flex items-center justify-center gap-2 border border-sky-400/30"
+          >
+            <span>📖 How to Play</span>
           </button>
 
           <button
