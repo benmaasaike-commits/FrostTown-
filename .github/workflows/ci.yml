@@ -20,5 +20,7 @@ jobs:
         run: npm install --no-audit --no-fund
       - name: Typecheck
         run: npm run lint
+      - name: Headless gameplay tests
+        run: npm test
       - name: Production build
         run: npm run build

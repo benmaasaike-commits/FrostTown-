@@ -133,16 +133,22 @@ export const HUD: React.FC<HUDProps> = ({
               className={`pointer-events-auto w-52 sm:w-80 bg-slate-950/92 px-3 py-1.5 rounded-2xl shadow-2xl border ${
                 adventure.bossKind === 'krampus'
                   ? 'border-rose-400/60'
+                  : adventure.bossKind === 'scrooge'
+                  ? 'border-amber-400/60'
                   : 'border-cyan-400/50'
               }`}
             >
               <div
                 className={`flex items-center justify-between gap-2 text-[10px] font-black uppercase tracking-wider mb-1 ${
-                  adventure.bossKind === 'krampus' ? 'text-rose-200' : 'text-cyan-200'
+                  adventure.bossKind === 'krampus'
+                    ? 'text-rose-200'
+                    : adventure.bossKind === 'scrooge'
+                    ? 'text-amber-200'
+                    : 'text-cyan-200'
                 }`}
               >
                 <span className="truncate">
-                  {adventure.bossKind === 'krampus' ? '🔔' : '👑'}{' '}
+                  {adventure.bossKind === 'krampus' ? '🔔' : adventure.bossKind === 'scrooge' ? '🪙' : '👑'}{' '}
                   {adventure.bossName || (adventure.bossKind === 'krampus' ? 'KRAMPUS • THE FUN-STEALER' : 'FROST KING')}{' '}
                   • P{adventure.bossPhase}
                 </span>
@@ -150,11 +156,20 @@ export const HUD: React.FC<HUDProps> = ({
                   {Math.max(0, Math.ceil(adventure.bossHealth))}/{adventure.bossMaxHealth}
                 </span>
               </div>
+              {adventure.bossKind === 'scrooge' && (
+                <div className="mb-1 flex items-center justify-between rounded-lg border border-amber-400/35 bg-amber-400/10 px-2 py-1 text-[9px] font-black uppercase tracking-wider text-amber-200">
+                  <span>{adventure.bossShieldActive ? '🛡️ CONTRACT SHIELD ACTIVE' : '⚔️ CONTRACT BROKEN'}</span>
+                  <span className="font-mono tabular-nums">{adventure.scroogeSoldiersAlive} soldiers</span>
+                </div>
+              )}
+
               <div className="h-2 overflow-hidden rounded-full bg-slate-800 border border-slate-700/60">
                 <div
                   className={`h-full rounded-full transition-[width] duration-200 bg-gradient-to-r ${
                     adventure.bossKind === 'krampus'
                       ? 'from-rose-500 via-amber-400 to-red-500'
+                      : adventure.bossKind === 'scrooge'
+                      ? 'from-amber-300 via-yellow-400 to-orange-500'
                       : 'from-cyan-400 via-sky-300 to-rose-400'
                   }`}
                   style={{

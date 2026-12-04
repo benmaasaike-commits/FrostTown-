@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { soundManager } from './audio/synthAudio';
 import { DefeatModal } from './components/DefeatModal';
 import { GameCanvas } from './components/GameCanvas';
+import { HowToPlayModal } from './components/HowToPlayModal';
 import { GarageModal } from './components/GarageModal';
 import { GleeLoadingScreen } from './components/GleeLoadingScreen';
 import { HUD } from './components/HUD';
@@ -18,7 +19,7 @@ import { AdventureState } from './game/adventureSystem';
 import { GLEE_BRAND } from './game/brandConfig';
 import { GameEngine } from './game/gameEngine';
 import { haptics } from './game/haptics';
-import { enterMobileFullscreen, getMobileProfile } from './game/mobile';
+import { enterMobileFullscreen, getMobileProfile, releaseScreenWakeLock, requestScreenWakeLock } from './game/mobile';
 import { loadSaveData, updateSaveData } from './game/persistence';
 import {
   DistrictInfo,
@@ -38,6 +39,7 @@ export default function App() {
   const [engineReady, setEngineReady] = useState(false);
   const [bootComplete, setBootComplete] = useState(false);
   const [bootProgress, setBootProgress] = useState(0);
+  const [showHowToPlay, setShowHowToPlay] = useState(false);
 
   const [gameState, setGameState] = useState<GameState>('title');
   const [previousState, setPreviousState] = useState<GameState>('title');
@@ -76,6 +78,7 @@ export default function App() {
   const [customization, setCustomization] = useState<VisualCustomization>(initialSave.customization);
 
   const engineRef = useRef<GameEngine | null>(null);
+  const resumeAfterVisibilityRef = useRef(false);
 
   // Sync saved audio/haptics preferences on mount
   useEffect(() => {
@@ -99,6 +102,64 @@ export default function App() {
     }, 50);
     return () => window.clearInterval(timer);
   }, [engineReady]);
+
+  // First-launch field guide
+  useEffect(() => {
+    try {
+      if (!localStorage.getItem('frostpine_how_to_play_seen_v1')) {
+        setShowHowToPlay(true);
+      }
+    } catch {
+      setShowHowToPlay(true);
+    }
+  }, []);
+
+  // Auto-pause on backgrounding and resume audio/wake lock on return.
+  useEffect(() => {
+    const onVisibility = () => {
+      if (document.hidden) {
+        if (gameState === 'playing') {
+          resumeAfterVisibilityRef.current = true;
+          pauseGame();
+        }
+        return;
+      }
+
+      soundManager.ensureRunning();
+      if (resumeAfterVisibilityRef.current && gameState === 'paused') {
+        resumeAfterVisibilityRef.current = false;
+        resumeGame();
+      }
+    };
+
+    document.addEventListener('visibilitychange', onVisibility);
+    window.addEventListener('pageshow', onVisibility);
+    return () => {
+      document.removeEventListener('visibilitychange', onVisibility);
+      window.removeEventListener('pageshow', onVisibility);
+      void releaseScreenWakeLock();
+    };
+  }, [gameState]);
+
+  useEffect(() => {
+    if (gameState === 'playing') {
+      void requestScreenWakeLock();
+    } else {
+      void releaseScreenWakeLock();
+    }
+    return () => {
+      if (gameState !== 'playing') void releaseScreenWakeLock();
+    };
+  }, [gameState]);
+
+  const finishHowToPlay = useCallback(() => {
+    try {
+      localStorage.setItem('frostpine_how_to_play_seen_v1', '1');
+    } catch {
+      // Private/offline storage can be unavailable.
+    }
+    setShowHowToPlay(false);
+  }, []);
 
   // Poll AdventureState cleanly while playing
   useEffect(() => {
@@ -501,6 +562,7 @@ export default function App() {
           onOpenLeaderboard={openLeaderboard}
           isMuted={isMuted}
           isMusicEnabled={isMusicEnabled}
+          onOpenHowToPlay={() => setShowHowToPlay(true)}
           onToggleMute={toggleMute}
           onToggleMusic={toggleMusic}
         />
@@ -509,7 +571,7 @@ export default function App() {
       {/* Victory Celebration Modal (Boss Defeated) */}
       {gameState === 'victory' && (
         <VictoryModal
-          missionTitle={adventureState?.missionTitle || 'Krampus: Stealer of Winter Fun'}
+          missionTitle={adventureState?.missionTitle || 'A Warm Dawn'}
           district={district.name}
           clearancePct={clearancePct}
           rewardCoins={3000}
@@ -531,6 +593,13 @@ export default function App() {
           missionTitle={adventureState?.missionTitle || 'Frostpine Village'}
           onRespawn={handleRespawn}
           onReturnTitle={returnToTitle}
+        />
+      )}
+
+      {showHowToPlay && bootComplete && (
+        <HowToPlayModal
+          firstLaunch
+          onClose={finishHowToPlay}
         />
       )}
 

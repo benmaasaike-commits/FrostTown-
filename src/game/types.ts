@@ -136,6 +136,7 @@ export interface StorySaveProgress {
   clearedBarrierIds: string[];
   bigfootMinibossDefeated: boolean;
   bossDefeated: boolean; // Frost King defeated (preserved for backward compatibility)
+  scroogeDefeated: boolean;
   krampusDefeated: boolean;
 }
 

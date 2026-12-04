@@ -11,6 +11,13 @@ import {
   updateKrampusAI,
 } from './krampusBoss';
 import {
+  SCROOGE_CONFIG,
+  createScroogeMesh,
+  createScroogeTollPlaza,
+  updateScroogeAI,
+} from './scroogeBoss';
+import { getScroogeSoldierSpeedMultiplier } from './scroogeLogic';
+import {
   createBigfootFootprint,
   createCozyCottage,
   createFrozenDoorSeal,
@@ -30,6 +37,7 @@ export type EnemyTier =
   | 'bigfoot'
   | 'bigfoot_miniboss'
   | 'frostKing'
+  | 'scrooge'
   | 'krampus';
 
 interface Enemy {
@@ -49,6 +57,7 @@ interface Enemy {
   attackCooldown: number;
   specialCooldown: number;
   telegraphTimer: number;
+  rallyTimer: number;
   hitCooldown: number;
   hitFlash: number;
   stun: number;
@@ -56,6 +65,9 @@ interface Enemy {
   spawnX: number;
   spawnZ: number;
   dead: boolean;
+  commandedBy?: 'scrooge';
+  shieldBubble?: THREE.Mesh;
+  orbitCoins?: THREE.Group;
   crackMeshes?: THREE.Mesh[];
   coreMesh?: THREE.Mesh;
   satellites?: THREE.Group;
@@ -66,7 +78,7 @@ interface Enemy {
 interface PooledProjectile {
   active: boolean;
   fromPlayer: boolean;
-  kind: 'snowball' | 'ice_shard' | 'toy_ember';
+  kind: 'snowball' | 'ice_shard' | 'toy_ember' | 'scrooge_coin';
   mesh: THREE.Mesh;
   x: number;
   y: number;
@@ -132,7 +144,7 @@ export interface SupplyCrateItem {
 }
 
 export interface NearbyActionPrompt {
-  type: 'rescue' | 'barrier' | 'crate' | 'awaken_boss' | 'awaken_krampus';
+  type: 'rescue' | 'barrier' | 'crate' | 'awaken_boss' | 'awaken_scrooge' | 'awaken_krampus';
   label: string;
   sublabel: string;
 }
@@ -151,12 +163,15 @@ export interface AdventureState {
   totalNeighbors: number;
   enemiesAlive: number;
   bossVisible: boolean;
-  bossKind: 'frostKing' | 'krampus' | null;
+  bossKind: 'frostKing' | 'scrooge' | 'krampus' | null;
   bossName: string;
+  bossShieldActive: boolean;
+  scroogeSoldiersAlive: number;
   bossPhase: number;
   bossHealth: number;
   bossMaxHealth: number;
   bossDefeated: boolean;
+  scroogeDefeated: boolean;
   krampusDefeated: boolean;
   playerHealth: number;
   playerMaxHealth: number;
@@ -188,6 +203,7 @@ SHARED_RING_GEOM.rotateX(-Math.PI / 2);
 const SHARED_SLASH_GEOM = new THREE.BoxGeometry(2.4, 0.22, 0.55);
 const SHARED_SNOWBALL_GEOM = new THREE.IcosahedronGeometry(0.32, 1);
 const SHARED_ICESHARD_GEOM = new THREE.OctahedronGeometry(0.42, 0);
+const SHARED_COIN_GEOM = new THREE.CylinderGeometry(0.18, 0.18, 0.05, 10);
 
 function collectMeshesAndMaterials(root: THREE.Group): {
   materials: THREE.MeshStandardMaterial[];
@@ -478,7 +494,10 @@ export class AdventureSystem {
     bossHealth: 0,
     bossMaxHealth: 0,
     bossDefeated: false,
+    scroogeDefeated: false,
     krampusDefeated: false,
+    bossShieldActive: false,
+    scroogeSoldiersAlive: 0,
     playerHealth: 100,
     playerMaxHealth: 100,
     attackCooldownPct: 0,
@@ -513,6 +532,7 @@ export class AdventureSystem {
   private zenRespawnTimer = 0;
   private kingSpawned = false;
   private krampusSpawned = false;
+  private scroogeSpawned = false;
   private minibossSpawned = false;
   private nextEnemyId = 0;
   private worldBounds = 86;
@@ -697,7 +717,13 @@ export class AdventureSystem {
       });
     });
 
-    // 3. Breakable Supply Crates across all districts
+    // 3. Scrooge's toll plaza on the mountain road
+    const scroogePlaza = createScroogeTollPlaza();
+    scroogePlaza.position.set(SCROOGE_CONFIG.plazaX, 0, SCROOGE_CONFIG.plazaZ);
+    this.scene.add(scroogePlaza);
+    this.worldDecor.push(scroogePlaza);
+
+    // 4. Breakable Supply Crates across all districts
     const crateCoords: Array<{ x: number; z: number; heal: boolean }> = [
       { x: 10, z: 8, heal: false },
       { x: -12, z: -8, heal: true },
@@ -782,6 +808,7 @@ export class AdventureSystem {
     }
     this.state.minibossDefeated = Boolean(saved.bigfootMinibossDefeated);
     this.state.bossDefeated = Boolean(saved.bossDefeated);
+    this.state.scroogeDefeated = Boolean(saved.scroogeDefeated);
     this.state.krampusDefeated = Boolean(saved.krampusDefeated);
 
     if (saved.missionIndex > 0) {
@@ -790,7 +817,7 @@ export class AdventureSystem {
 
     // Returning players who already defeated the Frost King unlock & face Krampus directly
     if (this.state.bossDefeated && !this.state.krampusDefeated) {
-      this.applyMissionText(5);
+      this.applyMissionText(6);
       this.krampusSpawned = true;
       this.spawnEnemy('krampus', KRAMPUS_CONFIG.spawnX, KRAMPUS_CONFIG.spawnZ);
     }
@@ -850,13 +877,15 @@ export class AdventureSystem {
     }
   }
 
-  public spawnEnemy(kind: EnemyTier, x: number, z: number): Enemy {
+  public spawnEnemy(kind: EnemyTier, x: number, z: number, commandedBy?: 'scrooge'): Enemy {
     let mesh: THREE.Group;
     let cracks: THREE.Mesh[] | undefined;
     let coreMesh: THREE.Mesh | undefined;
     let satellites: THREE.Group | undefined;
     let bellMesh: THREE.Mesh | undefined;
     let sackGroup: THREE.Group | undefined;
+    let shieldBubble: THREE.Mesh | undefined;
+    let orbitCoins: THREE.Group | undefined;
 
     if (kind === 'frostKing') {
       const built = makeFrostKingGroup();
@@ -864,6 +893,11 @@ export class AdventureSystem {
       cracks = built.cracks;
       coreMesh = built.core;
       satellites = built.satellites;
+    } else if (kind === 'scrooge') {
+      const built = createScroogeMesh();
+      mesh = built.group;
+      shieldBubble = built.shieldBubble;
+      orbitCoins = built.orbitCoins;
     } else if (kind === 'krampus') {
       const built = createKrampusMesh();
       mesh = built.group;
@@ -884,6 +918,7 @@ export class AdventureSystem {
       bigfoot: { hp: 220, scale: 1.05, radius: 1.45, name: 'Abominable Bigfoot' },
       bigfoot_miniboss: { hp: 520, scale: 1.38, radius: 1.85, name: 'Gorg the Abominable Brute' },
       frostKing: { hp: 2200, scale: 1.0, radius: 3.4, name: 'THE FROST KING' },
+      scrooge: { hp: SCROOGE_CONFIG.hp, scale: 1.0, radius: SCROOGE_CONFIG.radius, name: SCROOGE_CONFIG.name },
       krampus: {
         hp: KRAMPUS_CONFIG.hp,
         scale: KRAMPUS_CONFIG.scale,
@@ -916,6 +951,7 @@ export class AdventureSystem {
       attackCooldown: 0.4 + Math.random() * 0.8,
       specialCooldown: 3.0 + Math.random() * 1.5,
       telegraphTimer: 0,
+      rallyTimer: kind === 'scrooge' ? 10.0 : 5.0,
       hitCooldown: 0,
       hitFlash: 0,
       stun: 0,
@@ -923,6 +959,9 @@ export class AdventureSystem {
       spawnX: x,
       spawnZ: z,
       dead: false,
+      commandedBy,
+      shieldBubble,
+      orbitCoins,
       crackMeshes: cracks,
       coreMesh,
       satellites,
@@ -942,6 +981,18 @@ export class AdventureSystem {
       this.state.storyBeat = 'The colossal Frost King rises! Dodge his ice slams and shatter the cube!';
       soundManager.playBossRoar();
       haptics.bossPhase();
+    } else if (kind === 'scrooge') {
+      this.state.bossVisible = true;
+      this.state.bossKind = 'scrooge';
+      this.state.bossName = SCROOGE_CONFIG.name;
+      this.state.bossPhase = 1;
+      this.state.bossHealth = st.hp;
+      this.state.bossMaxHealth = st.hp;
+      this.state.bossShieldActive = this.countCommandedScroogeSoldiers() > 0;
+      this.state.scroogeSoldiersAlive = this.countCommandedScroogeSoldiers();
+      this.state.storyBeat = 'Scrooge guards the mountain road and demands 500 coins per flake!';
+      soundManager.playBossRoar();
+      haptics.bossPhase();
     } else if (kind === 'krampus') {
       this.state.bossVisible = true;
       this.state.bossKind = 'krampus';
@@ -955,6 +1006,10 @@ export class AdventureSystem {
     }
 
     return enemy;
+  }
+
+  private countCommandedScroogeSoldiers(): number {
+    return this.enemies.filter((e) => !e.dead && e.commandedBy === 'scrooge').length;
   }
 
   public syncMaxHealth() {
@@ -1037,21 +1092,28 @@ export class AdventureSystem {
 
     this.state.enemiesAlive = this.enemies.filter((e) => !e.dead).length;
     const activeBoss = this.enemies.find(
-      (e) => (e.kind === 'frostKing' || e.kind === 'krampus') && !e.dead
+      (e) => (e.kind === 'frostKing' || e.kind === 'scrooge' || e.kind === 'krampus') && !e.dead
     );
     if (activeBoss) {
       this.state.bossVisible = true;
-      this.state.bossKind = activeBoss.kind === 'krampus' ? 'krampus' : 'frostKing';
+      this.state.bossKind =
+        activeBoss.kind === 'krampus' ? 'krampus' : activeBoss.kind === 'scrooge' ? 'scrooge' : 'frostKing';
       this.state.bossName =
         activeBoss.kind === 'krampus'
           ? KRAMPUS_CONFIG.name
+          : activeBoss.kind === 'scrooge'
+          ? SCROOGE_CONFIG.name
           : 'THE FROST KING — Living Cube of Eternal Ice';
+      this.state.bossShieldActive = activeBoss.kind === 'scrooge' && this.countCommandedScroogeSoldiers() > 0;
+      this.state.scroogeSoldiersAlive = activeBoss.kind === 'scrooge' ? this.countCommandedScroogeSoldiers() : 0;
       this.state.bossHealth = activeBoss.health;
       this.state.bossMaxHealth = activeBoss.maxHealth;
     } else {
       this.state.bossVisible = false;
       this.state.bossKind = null;
       this.state.bossHealth = 0;
+      this.state.bossShieldActive = false;
+      this.state.scroogeSoldiersAlive = 0;
     }
   }
 
@@ -1066,7 +1128,7 @@ export class AdventureSystem {
       const dx = player.x - e.x;
       const dz = player.z - e.z;
       const dist = Math.hypot(dx, dz);
-      if (dist > 68 && e.kind !== 'frostKing' && e.kind !== 'krampus') {
+      if (dist > 68 && e.kind !== 'frostKing' && e.kind !== 'scrooge' && e.kind !== 'krampus') {
         e.mesh.visible = false;
         continue;
       }
@@ -1099,6 +1161,26 @@ export class AdventureSystem {
 
       if (e.kind === 'frostKing') {
         this.updateFrostKingAI(e, player, dx, dz, dist, dt, nowSec);
+      } else if (e.kind === 'scrooge') {
+        updateScroogeAI(e, player, dt, {
+          state: this.state,
+          getCommandedSoldiers: () => this.countCommandedScroogeSoldiers(),
+          spawnCommandedSoldier: (kind, sx, sz) => this.spawnEnemy(kind, sx, sz, 'scrooge'),
+          spawnRingVfx: (rx, rz, s, endS, col, life) => this.spawnRingVfx(rx, rz, s, endS, col, life),
+          spawnProjectile: (px, py, pz, vx, vy, vz, dmg, kind) =>
+            this.spawnEnemyProjectile(px, py, pz, vx, vy, vz, dmg, kind),
+          damagePlayer: (dmg, label) => this.damagePlayer(dmg, label),
+          removeCoins: (amount, label) => {
+            const loss = Math.max(0, Math.floor(amount));
+            if (loss > 0) {
+              this.cb.onReward(-loss);
+              this.cb.onFloat(label, '#fbbf24', 1.15);
+              haptics.impact();
+            }
+          },
+          onFloat: (text, color, scale) => this.cb.onFloat(text, color, scale),
+          onShake: (amt, hitstop) => this.cb.onShake(amt, hitstop),
+        });
       } else if (e.kind === 'krampus') {
         updateKrampusAI(e, player, dx, dz, dist, dt, nowSec, {
           state: this.state,
@@ -1182,9 +1264,10 @@ export class AdventureSystem {
           bigfoot: 2.15,
           bigfoot_miniboss: 2.45,
           frostKing: 1.2,
+          scrooge: 2.15,
           krampus: 1.85,
         };
-        const spd = speedMap[e.kind];
+        const spd = speedMap[e.kind] * getScroogeSoldierSpeedMultiplier(e.commandedBy === 'scrooge');
         const stopDist = e.radius + 1.6;
 
         if (dist > stopDist) {
@@ -1336,7 +1419,7 @@ export class AdventureSystem {
     vy: number,
     vz: number,
     damage: number,
-    kind: 'snowball' | 'ice_shard' | 'toy_ember'
+    kind: 'snowball' | 'ice_shard' | 'toy_ember' | 'scrooge_coin'
   ) {
     const slot = this.projectilePool.find((p) => !p.active);
     if (!slot) return;
@@ -1351,9 +1434,19 @@ export class AdventureSystem {
     slot.vz = vz;
     slot.life = 2.6;
     slot.damage = damage;
-    slot.mesh.geometry = kind === 'snowball' ? SHARED_SNOWBALL_GEOM : SHARED_ICESHARD_GEOM;
+    slot.mesh.geometry =
+      kind === 'snowball'
+        ? SHARED_SNOWBALL_GEOM
+        : kind === 'scrooge_coin'
+        ? SHARED_COIN_GEOM
+        : SHARED_ICESHARD_GEOM;
     const mat = slot.mesh.material as THREE.MeshStandardMaterial;
-    if (kind === 'toy_ember') {
+    if (kind === 'scrooge_coin') {
+      mat.color.setHex(0xfbbf24);
+      mat.emissive.setHex(0x92400e);
+      mat.emissiveIntensity = 0.8;
+      slot.mesh.scale.set(1.0, 0.4, 1.0);
+    } else if (kind === 'toy_ember') {
       mat.color.setHex(0xfb7185);
       mat.emissive.setHex(0xe11d48);
       mat.emissiveIntensity = 1.1;
@@ -1445,8 +1538,18 @@ export class AdventureSystem {
         if (dPlayer < 1.65 && p.y < 2.6) {
           this.damagePlayer(
             p.damage,
-            p.kind === 'toy_ember' ? '🎁 STOLEN TOY BLAST!' : p.kind === 'ice_shard' ? '🧊 ICE SHARD HIT!' : '☃️ SNOWBALL HIT!'
+            p.kind === 'toy_ember'
+              ? '🎁 STOLEN TOY BLAST!'
+              : p.kind === 'ice_shard'
+              ? '🧊 ICE SHARD HIT!'
+              : p.kind === 'scrooge_coin'
+              ? '🪙 SCROOGE INVOICE HIT!'
+              : '☃️ SNOWBALL HIT!'
           );
+          if (p.kind === 'scrooge_coin') {
+            this.cb.onReward(-25);
+            this.cb.onFloat('💸 INVOICE FEE: -25 COINS', '#fbbf24', 1.1);
+          }
           hit = true;
         }
       }
@@ -1546,6 +1649,8 @@ export class AdventureSystem {
           ? 6.5
           : e.kind === 'krampus'
           ? 5.8
+          : e.kind === 'scrooge'
+          ? 5.0
           : e.kind === 'bigfoot' || e.kind === 'bigfoot_miniboss'
           ? 5.2
           : 4.5;
@@ -1557,6 +1662,8 @@ export class AdventureSystem {
               ? 85
               : e.kind === 'krampus'
               ? 95
+              : e.kind === 'scrooge'
+              ? 70
               : e.kind.startsWith('bigfoot')
               ? 42
               : 30;
@@ -1662,6 +1769,8 @@ export class AdventureSystem {
             ? 185
             : e.kind === 'krampus'
             ? 195
+            : e.kind === 'scrooge'
+            ? 155
             : e.kind.startsWith('bigfoot')
             ? 110
             : 95;
@@ -1711,6 +1820,14 @@ export class AdventureSystem {
     }
     if (action.type === 'crate') {
       this.attack();
+      return true;
+    }
+    if (action.type === 'awaken_scrooge') {
+      if (!this.scroogeSpawned) {
+        this.scroogeSpawned = true;
+        this.spawnEnemy('scrooge', SCROOGE_CONFIG.spawnX, SCROOGE_CONFIG.spawnZ);
+        this.cb.onFloat('🪙 SCROOGE CONFRONTATION!', '#fbbf24', 1.65);
+      }
       return true;
     }
     if (action.type === 'awaken_boss') {
@@ -1807,6 +1924,9 @@ export class AdventureSystem {
     enemy.hitCooldown = 0.08;
 
     let finalDmg = amount;
+    if (enemy.kind === 'scrooge' && this.countCommandedScroogeSoldiers() > 0) {
+      finalDmg = Math.max(1, Math.round(amount * 0.25));
+    }
     // Shield Snowman reduces frontal damage unless bypassed by Frostburst / flanked
     if (enemy.kind === 'snowman_shield' && !pierceShield && enemy.stun <= 0) {
       finalDmg = Math.max(8, Math.round(amount * 0.45));
@@ -1831,7 +1951,7 @@ export class AdventureSystem {
     soundManager.playEnemyHit(enemy.kind !== 'snowman_basic');
     this.cb.onBurst(enemy.x, 1.4, enemy.z, 0.85, 0.95, 1.0, 8, 3.8);
 
-    if (enemy.kind === 'frostKing' || enemy.kind === 'krampus') {
+    if (enemy.kind === 'frostKing' || enemy.kind === 'scrooge' || enemy.kind === 'krampus') {
       this.state.bossHealth = enemy.health;
     }
 
@@ -1842,6 +1962,8 @@ export class AdventureSystem {
       const reward =
         enemy.kind === 'krampus'
           ? KRAMPUS_CONFIG.rewardCoins
+          : enemy.kind === 'scrooge'
+          ? SCROOGE_CONFIG.rewardCoins
           : enemy.kind === 'frostKing'
           ? 2000
           : enemy.kind === 'bigfoot_miniboss'
@@ -1854,7 +1976,10 @@ export class AdventureSystem {
 
       this.cb.onReward(reward);
       soundManager.playEnemyDefeat(
-        enemy.kind.startsWith('bigfoot') || enemy.kind === 'frostKing' || enemy.kind === 'krampus'
+        enemy.kind.startsWith('bigfoot') ||
+          enemy.kind === 'frostKing' ||
+          enemy.kind === 'scrooge' ||
+          enemy.kind === 'krampus'
       );
 
       if (enemy.kind.startsWith('snowman')) {
@@ -1878,13 +2003,32 @@ export class AdventureSystem {
         this.cb.onBurst(enemy.x, 3.5, enemy.z, 0.5, 0.95, 1.0, 45, 11);
         this.cb.onFloat('👑 THE FROST KING SHATTERS!', '#fde68a', 1.65);
         this.cb.onFloat('🔔 KRAMPUS STOLE THE WINTER FUN! HEAD NORTHEAST!', '#fb7185', 1.4);
-        this.advanceMission(5);
+        this.advanceMission(6);
         if (!this.krampusSpawned && !this.state.krampusDefeated) {
           this.krampusSpawned = true;
           this.spawnEnemy('krampus', KRAMPUS_CONFIG.spawnX, KRAMPUS_CONFIG.spawnZ);
         }
         this.persistStory();
         this.cb.onFrostKingDefeated?.();
+      } else if (enemy.kind === 'scrooge') {
+        this.state.bossVisible = false;
+        this.state.bossKind = null;
+        this.state.bossShieldActive = false;
+        this.state.scroogeSoldiersAlive = 0;
+        this.state.scroogeDefeated = true;
+        this.state.storyBeat = 'Scrooge’s toll contract is broken! Frostpine’s roads are free again.';
+        for (const soldier of this.enemies) {
+          if (soldier.commandedBy === 'scrooge' && !soldier.dead) {
+            soldier.dead = true;
+            soldier.mesh.visible = false;
+          }
+        }
+        soundManager.playBossShatter();
+        haptics.bossDefeat();
+        this.cb.onBurst(enemy.x, 2.2, enemy.z, 1.0, 0.78, 0.2, 36, 9);
+        this.cb.onFloat('🪙 SCROOGE DEFEATED! +900 COINS!', '#fbbf24', 1.6);
+        this.advanceMission(4);
+        this.persistStory();
       } else if (enemy.kind === 'krampus') {
         this.state.bossVisible = false;
         this.state.bossKind = null;
@@ -1900,7 +2044,12 @@ export class AdventureSystem {
         this.cb.onBossDefeated();
       }
 
-      if (enemy.kind !== 'frostKing' && enemy.kind !== 'krampus' && enemy.kind !== 'bigfoot_miniboss') {
+      if (
+        enemy.kind !== 'frostKing' &&
+        enemy.kind !== 'scrooge' &&
+        enemy.kind !== 'krampus' &&
+        enemy.kind !== 'bigfoot_miniboss'
+      ) {
         this.cb.onFloat(
           enemy.kind === 'bigfoot' ? `👣 Bigfoot Down! +${reward} 🪙` : `☃️ Defeated! +${reward} 🪙`,
           '#f8fafc',
@@ -1937,7 +2086,26 @@ export class AdventureSystem {
       }
     }
 
-    // 3. Frost King awaken prompt in Free Roam or Domain
+    // 3. Scrooge encounter prompt / campaign auto-spawn
+    const scroogeDistance = Math.hypot(p.x - SCROOGE_CONFIG.plazaX, p.z - SCROOGE_CONFIG.plazaZ);
+    if (!this.scroogeSpawned && !this.state.scroogeDefeated) {
+      if (this.state.mode === 'campaign' && this.state.missionIndex === 3 && scroogeDistance < SCROOGE_CONFIG.aggroRadius) {
+        this.scroogeSpawned = true;
+        this.spawnEnemy('scrooge', SCROOGE_CONFIG.spawnX, SCROOGE_CONFIG.spawnZ);
+        this.cb.onFloat('🪙 SCROOGE DEMANDS PAYMENT!', '#fbbf24', 1.55);
+        return;
+      }
+      if (this.state.mode === 'zen' && scroogeDistance < 14) {
+        this.state.nearbyAction = {
+          type: 'awaken_scrooge',
+          label: 'CONFRONT SCROOGE',
+          sublabel: "Scrooge's Toll Plaza",
+        };
+        return;
+      }
+    }
+
+    // 4. Frost King awaken prompt in Free Roam or Domain
     if (!this.kingSpawned && !this.state.bossDefeated && p.z < -58 && Math.abs(p.x) < 22) {
       if (this.state.mode === 'zen' || this.state.missionIndex >= 4) {
         this.state.nearbyAction = {
@@ -2032,24 +2200,24 @@ export class AdventureSystem {
         beat: 'Smash the Mountain Pass Barrier and defeat Gorg the Abominable Brute!',
       },
       {
+        title: 'The Toll Collector',
+        obj: 'Approach Scrooge’s toll plaza and defeat Scrooge the Toll Collector.',
+        beat: 'Scrooge has fenced off the mountain road and charges 500 coins per flake!',
+      },
+      {
         title: 'The Frozen Mountain',
         obj: 'Rescue the Mountain Hermit (4+ total rescues) and breach the North Gate!',
-        beat: 'One last ice barricade stands before the heart of the eternal storm.',
+        beat: 'With Scrooge gone, the last mountain barricades can be broken safely.',
       },
       {
         title: 'Rise of the Frost King',
         obj: 'Enter the northern Ice Arena and shatter the Frost King!',
-        beat: 'A colossal living cube of ancient ice rules the mountain peak!',
-      },
-      {
-        title: 'Krampus: Stealer of Winter Fun',
-        obj: 'Pursue KRAMPUS northeast to his Toyhouse Lair and recover Frostpine’s winter fun!',
-        beat: 'The shattered Frost King revealed Krampus fleeing with Frostpine’s toys and festival supplies!',
+        beat: 'A colossal living cube of ancient ice rules the mountain peak.',
       },
       {
         title: 'A Warm Dawn',
-        obj: 'Toys, laughter, and warm winter fun have returned to Frostpine!',
-        beat: 'Golden sunlight returns to Frostpine as Krampus falls and celebration fills the square!',
+        obj: 'Defeat Krampus, restore winter fun, and welcome the spring melt.',
+        beat: 'Krampus stole the town’s toys and celebration. End the winter curse and bring back the laughter.',
       },
     ];
     const d = storyDefs[clamp(index, 0, storyDefs.length - 1)];
@@ -2072,27 +2240,27 @@ export class AdventureSystem {
       this.advanceMission(2);
     } else if (this.state.missionIndex === 2 && this.state.minibossDefeated) {
       this.advanceMission(3);
+    } else if (this.state.missionIndex === 3 && this.state.scroogeDefeated) {
+      this.advanceMission(4);
     } else if (
-      this.state.missionIndex === 3 &&
+      this.state.missionIndex === 4 &&
       this.state.rescuedNeighbors >= 4 &&
       this.barriers.every((b) => b.broken)
     ) {
-      this.advanceMission(4);
-    } else if (this.state.missionIndex === 4 && !this.kingSpawned && !this.state.bossDefeated && p.z < -56) {
+      this.advanceMission(5);
+    } else if (this.state.missionIndex === 5 && !this.kingSpawned && !this.state.bossDefeated && p.z < -56) {
       this.kingSpawned = true;
       this.spawnEnemy('frostKing', 0, -76);
       this.cb.onFloat('👑 THE FROST KING HAS AWAKENED!', '#67e8f9', 1.7);
-    } else if (this.state.missionIndex === 4 && this.state.bossDefeated && !this.state.krampusDefeated) {
-      this.advanceMission(5);
+    } else if (this.state.missionIndex === 5 && this.state.bossDefeated && !this.state.krampusDefeated) {
+      this.advanceMission(6);
       if (!this.krampusSpawned) {
         this.krampusSpawned = true;
         this.spawnEnemy('krampus', KRAMPUS_CONFIG.spawnX, KRAMPUS_CONFIG.spawnZ);
       }
-    } else if (this.state.missionIndex === 5 && !this.krampusSpawned && !this.state.krampusDefeated) {
+    } else if (this.state.missionIndex === 6 && !this.krampusSpawned && !this.state.krampusDefeated) {
       this.krampusSpawned = true;
       this.spawnEnemy('krampus', KRAMPUS_CONFIG.spawnX, KRAMPUS_CONFIG.spawnZ);
-    } else if (this.state.missionIndex === 5 && this.state.krampusDefeated) {
-      this.advanceMission(6);
     }
   }
 
@@ -2114,6 +2282,7 @@ export class AdventureSystem {
         clearedBarrierIds: this.barriers.filter((b) => b.broken).map((b) => b.id),
         bigfootMinibossDefeated: this.state.minibossDefeated,
         bossDefeated: this.state.bossDefeated,
+        scroogeDefeated: this.state.scroogeDefeated,
         krampusDefeated: this.state.krampusDefeated,
       },
     });
@@ -2157,6 +2326,7 @@ export class AdventureSystem {
       this.state.minibossDefeated = false;
       this.state.rescuedNeighbors = 0;
       this.state.bossDefeated = false;
+      this.state.scroogeDefeated = false;
       this.state.krampusDefeated = false;
       this.applyMissionText(0);
     }
@@ -2171,7 +2341,10 @@ export class AdventureSystem {
     this.state.bossMaxHealth = 0;
     this.kingSpawned = false;
     this.krampusSpawned = false;
+    this.scroogeSpawned = false;
     this.minibossSpawned = false;
+    this.state.bossShieldActive = false;
+    this.state.scroogeSoldiersAlive = 0;
     this.restoreFullHealth();
     this.spawnInitialWaves();
   }

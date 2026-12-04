@@ -173,7 +173,7 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({
         <div className={`lg:col-span-7 flex flex-col text-left ${mobileTab === 'play' ? 'block' : 'hidden sm:block'}`}>
           <div className="inline-flex items-center gap-2 px-3 py-1 rounded-xl bg-sky-500/15 border border-sky-400/30 text-sky-200 text-xs font-bold uppercase tracking-wider mb-2 w-fit">
             <span>❄️</span>
-            <span>{GLEE_BRAND.name} Presents • 5 Districts • 2 Bosses</span>
+            <span>{GLEE_BRAND.name} Presents • 5 Districts • 3 Boss Encounters</span>
           </div>
 
           <h1 className="text-3xl sm:text-5xl lg:text-6xl font-black tracking-tight text-white drop-shadow-md">
@@ -184,7 +184,7 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({
           </h1>
 
           <p className="mt-2 text-slate-200 text-xs sm:text-sm font-normal leading-relaxed max-w-md drop-shadow">
-            Clear eternal snowdrifts, battle Snowmen and Abominable Bigfoots, rescue neighbors, shatter the living Ice Cube Frost King, and defeat Krampus to restore winter fun.
+            Clear snowdrifts, rescue neighbors, defeat Scrooge, shatter the Frost King, and finally defeat Krampus to restore winter fun.
           </p>
 
           {/* Hero Status */}
@@ -221,7 +221,7 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({
                   </span>
                   <span className="text-xs font-mono font-black bg-slate-950/15 px-2 py-0.5 rounded-lg">
                     {savedStory.bossDefeated && !savedStory.krampusDefeated
-                      ? 'Ch.6 Krampus'
+                      ? 'Ch.7 • A Warm Dawn'
                       : `Ch.${Math.min(7, savedStory.missionIndex + 1)}`}{' '}
                     • {savedStory.rescuedHouseIds.length}/6 Rescued
                   </span>

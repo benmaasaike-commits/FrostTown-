@@ -34,11 +34,12 @@ export const DEFAULT_STORY: StorySaveProgress = {
   clearedBarrierIds: [],
   bigfootMinibossDefeated: false,
   bossDefeated: false,
+  scroogeDefeated: false,
   krampusDefeated: false,
 };
 
 export const DEFAULT_SAVE_DATA: PersistentSaveData = {
-  version: 2,
+  version: 3,
   coins: 150,
   upgrades: { ...DEFAULT_UPGRADES },
   customization: { ...DEFAULT_CUSTOMIZATION },
@@ -58,7 +59,9 @@ type LegacyStoryInput = Partial<StorySaveProgress> & {
 
 export function migrateStoryProgress(rawStory?: LegacyStoryInput | null): StorySaveProgress {
   const s = rawStory || {};
+  const hasScroogeField = Object.prototype.hasOwnProperty.call(s, 'scroogeDefeated');
   const frostKingDefeated = Boolean(s.bossDefeated ?? s.frostKingDefeated ?? false);
+  const scroogeDefeated = Boolean(s.scroogeDefeated ?? false);
   const krampusDefeated = Boolean(s.krampusDefeated ?? false);
 
   let missionIndex =
@@ -66,13 +69,20 @@ export function migrateStoryProgress(rawStory?: LegacyStoryInput | null): StoryS
       ? Math.max(0, Math.min(6, Math.floor(s.missionIndex)))
       : 0;
 
-  // Backward-compatible migration:
-  // Players who previously defeated the Frost King (old chapter 4 or old finale index 5)
-  // immediately unlock Chapter 6 (index 5: Krampus: Stealer of Winter Fun) without losing progress.
-  if (frostKingDefeated && !krampusDefeated) {
-    missionIndex = 5;
-  } else if (frostKingDefeated && krampusDefeated) {
+  // v2 saves predate the Scrooge chapter. The old indices were:
+  // 0 Village, 1 Forest, 2 Abominable, 3 Frozen Mountain, 4 Frost King,
+  // 5 Krampus, 6 Warm Dawn.
+  // Insert Scrooge at index 3 by shifting existing progress one chapter.
+  if (!hasScroogeField && missionIndex >= 3) {
+    missionIndex = Math.min(6, missionIndex + 1);
+  }
+
+  // Frost King completion always unlocks the final chapter, where Krampus remains
+  // the post-boss encounter before the true Spring Dawn ending.
+  if (frostKingDefeated) {
     missionIndex = 6;
+  } else if (scroogeDefeated) {
+    missionIndex = Math.max(4, missionIndex);
   }
 
   return {
@@ -81,6 +91,7 @@ export function migrateStoryProgress(rawStory?: LegacyStoryInput | null): StoryS
     clearedBarrierIds: Array.isArray(s.clearedBarrierIds) ? s.clearedBarrierIds.filter((id): id is string => typeof id === 'string') : [],
     bigfootMinibossDefeated: Boolean(s.bigfootMinibossDefeated),
     bossDefeated: frostKingDefeated,
+    scroogeDefeated,
     krampusDefeated,
   };
 }
@@ -105,7 +116,7 @@ export function loadSaveData(): PersistentSaveData {
 
     const parsed = JSON.parse(raw) as Partial<PersistentSaveData> & { story?: LegacyStoryInput };
     const migrated: PersistentSaveData = {
-      version: 2,
+      version: 3,
       coins: typeof parsed.coins === 'number' && parsed.coins >= 0 ? Math.floor(parsed.coins) : DEFAULT_SAVE_DATA.coins,
       upgrades: {
         ...DEFAULT_UPGRADES,
@@ -125,7 +136,8 @@ export function loadSaveData(): PersistentSaveData {
     // Persist migrated payload cleanly to the canonical save key
     const needsPersist =
       migratedFromLegacy ||
-      (migrated.story.bossDefeated && !migrated.story.krampusDefeated && parsed.story?.missionIndex !== 5) ||
+      parsed.version !== 3 ||
+      typeof parsed.story?.scroogeDefeated !== 'boolean' ||
       typeof parsed.story?.krampusDefeated !== 'boolean';
     if (needsPersist) {
       saveGameData(migrated);
@@ -169,6 +181,7 @@ export function resetStoryProgress(): PersistentSaveData {
       clearedBarrierIds: [],
       bigfootMinibossDefeated: false,
       bossDefeated: false,
+      scroogeDefeated: false,
       krampusDefeated: false,
     },
   });
