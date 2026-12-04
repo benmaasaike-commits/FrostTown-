@@ -817,7 +817,7 @@ export class AdventureSystem {
 
     // Returning players who already defeated the Frost King unlock & face Krampus directly
     if (this.state.bossDefeated && !this.state.krampusDefeated) {
-      this.applyMissionText(5);
+      this.applyMissionText(6);
       this.krampusSpawned = true;
       this.spawnEnemy('krampus', KRAMPUS_CONFIG.spawnX, KRAMPUS_CONFIG.spawnZ);
     }
@@ -1128,7 +1128,7 @@ export class AdventureSystem {
       const dx = player.x - e.x;
       const dz = player.z - e.z;
       const dist = Math.hypot(dx, dz);
-      if (dist > 68 && e.kind !== 'frostKing' && e.kind !== 'krampus') {
+      if (dist > 68 && e.kind !== 'frostKing' && e.kind !== 'scrooge' && e.kind !== 'krampus') {
         e.mesh.visible = false;
         continue;
       }
