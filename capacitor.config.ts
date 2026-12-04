@@ -4,7 +4,6 @@ const config: CapacitorConfig = {
   appId: 'com.glee.frostpine',
   appName: 'Frostpine: Rise of the Frost King',
   webDir: 'dist',
-  bundledWebRuntime: false,
   server: {
     androidScheme: 'https',
   },
