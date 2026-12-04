@@ -11,7 +11,6 @@ import {
   getScroogeRallyKinds,
   getScroogeSoldierSpeedMultiplier,
   getScroogeTollSlamRadius,
-  ScroogePhase,
 } from './scroogeLogic';
 
 export const SCROOGE_CONFIG = {
@@ -441,4 +440,3 @@ export function updateScroogeAI(
       : 'Scrooge is in his final phase — break the contract and reclaim Frostpine!';
 }
 
-export { getScroogeDamageMultiplier, getScroogeSoldierSpeedMultiplier, ScroogePhase };
