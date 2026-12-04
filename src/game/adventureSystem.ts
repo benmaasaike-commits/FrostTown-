@@ -951,7 +951,7 @@ export class AdventureSystem {
       attackCooldown: 0.4 + Math.random() * 0.8,
       specialCooldown: 3.0 + Math.random() * 1.5,
       telegraphTimer: 0,
-      rallyTimer: 5.0,
+      rallyTimer: kind === 'scrooge' ? 10.0 : 5.0,
       hitCooldown: 0,
       hitFlash: 0,
       stun: 0,
@@ -1546,6 +1546,10 @@ export class AdventureSystem {
               ? '🪙 SCROOGE INVOICE HIT!'
               : '☃️ SNOWBALL HIT!'
           );
+          if (p.kind === 'scrooge_coin') {
+            this.cb.onReward(-25);
+            this.cb.onFloat('💸 INVOICE FEE: -25 COINS', '#fbbf24', 1.1);
+          }
           hit = true;
         }
       }
