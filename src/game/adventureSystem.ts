@@ -1090,21 +1090,28 @@ export class AdventureSystem {
 
     this.state.enemiesAlive = this.enemies.filter((e) => !e.dead).length;
     const activeBoss = this.enemies.find(
-      (e) => (e.kind === 'frostKing' || e.kind === 'krampus') && !e.dead
+      (e) => (e.kind === 'frostKing' || e.kind === 'scrooge' || e.kind === 'krampus') && !e.dead
     );
     if (activeBoss) {
       this.state.bossVisible = true;
-      this.state.bossKind = activeBoss.kind === 'krampus' ? 'krampus' : 'frostKing';
+      this.state.bossKind =
+        activeBoss.kind === 'krampus' ? 'krampus' : activeBoss.kind === 'scrooge' ? 'scrooge' : 'frostKing';
       this.state.bossName =
         activeBoss.kind === 'krampus'
           ? KRAMPUS_CONFIG.name
+          : activeBoss.kind === 'scrooge'
+          ? SCROOGE_CONFIG.name
           : 'THE FROST KING — Living Cube of Eternal Ice';
+      this.state.bossShieldActive = activeBoss.kind === 'scrooge' && this.countCommandedScroogeSoldiers() > 0;
+      this.state.scroogeSoldiersAlive = activeBoss.kind === 'scrooge' ? this.countCommandedScroogeSoldiers() : 0;
       this.state.bossHealth = activeBoss.health;
       this.state.bossMaxHealth = activeBoss.maxHealth;
     } else {
       this.state.bossVisible = false;
       this.state.bossKind = null;
       this.state.bossHealth = 0;
+      this.state.bossShieldActive = false;
+      this.state.scroogeSoldiersAlive = 0;
     }
   }
 
@@ -2187,24 +2194,24 @@ export class AdventureSystem {
         beat: 'Smash the Mountain Pass Barrier and defeat Gorg the Abominable Brute!',
       },
       {
+        title: 'The Toll Collector',
+        obj: 'Approach Scrooge’s toll plaza and defeat Scrooge the Toll Collector.',
+        beat: 'Scrooge has fenced off the mountain road and charges 500 coins per flake!',
+      },
+      {
         title: 'The Frozen Mountain',
         obj: 'Rescue the Mountain Hermit (4+ total rescues) and breach the North Gate!',
-        beat: 'One last ice barricade stands before the heart of the eternal storm.',
+        beat: 'With Scrooge gone, the last mountain barricades can be broken safely.',
       },
       {
         title: 'Rise of the Frost King',
         obj: 'Enter the northern Ice Arena and shatter the Frost King!',
-        beat: 'A colossal living cube of ancient ice rules the mountain peak!',
-      },
-      {
-        title: 'Krampus: Stealer of Winter Fun',
-        obj: 'Pursue KRAMPUS northeast to his Toyhouse Lair and recover Frostpine’s winter fun!',
-        beat: 'The shattered Frost King revealed Krampus fleeing with Frostpine’s toys and festival supplies!',
+        beat: 'A colossal living cube of ancient ice rules the mountain peak.',
       },
       {
         title: 'A Warm Dawn',
-        obj: 'Toys, laughter, and warm winter fun have returned to Frostpine!',
-        beat: 'Golden sunlight returns to Frostpine as Krampus falls and celebration fills the square!',
+        obj: 'Defeat Krampus, restore winter fun, and welcome the spring melt.',
+        beat: 'Krampus stole the town’s toys and celebration. End the winter curse and bring back the laughter.',
       },
     ];
     const d = storyDefs[clamp(index, 0, storyDefs.length - 1)];
@@ -2227,27 +2234,27 @@ export class AdventureSystem {
       this.advanceMission(2);
     } else if (this.state.missionIndex === 2 && this.state.minibossDefeated) {
       this.advanceMission(3);
+    } else if (this.state.missionIndex === 3 && this.state.scroogeDefeated) {
+      this.advanceMission(4);
     } else if (
-      this.state.missionIndex === 3 &&
+      this.state.missionIndex === 4 &&
       this.state.rescuedNeighbors >= 4 &&
       this.barriers.every((b) => b.broken)
     ) {
-      this.advanceMission(4);
-    } else if (this.state.missionIndex === 4 && !this.kingSpawned && !this.state.bossDefeated && p.z < -56) {
+      this.advanceMission(5);
+    } else if (this.state.missionIndex === 5 && !this.kingSpawned && !this.state.bossDefeated && p.z < -56) {
       this.kingSpawned = true;
       this.spawnEnemy('frostKing', 0, -76);
       this.cb.onFloat('👑 THE FROST KING HAS AWAKENED!', '#67e8f9', 1.7);
-    } else if (this.state.missionIndex === 4 && this.state.bossDefeated && !this.state.krampusDefeated) {
-      this.advanceMission(5);
+    } else if (this.state.missionIndex === 5 && this.state.bossDefeated && !this.state.krampusDefeated) {
+      this.advanceMission(6);
       if (!this.krampusSpawned) {
         this.krampusSpawned = true;
         this.spawnEnemy('krampus', KRAMPUS_CONFIG.spawnX, KRAMPUS_CONFIG.spawnZ);
       }
-    } else if (this.state.missionIndex === 5 && !this.krampusSpawned && !this.state.krampusDefeated) {
+    } else if (this.state.missionIndex === 6 && !this.krampusSpawned && !this.state.krampusDefeated) {
       this.krampusSpawned = true;
       this.spawnEnemy('krampus', KRAMPUS_CONFIG.spawnX, KRAMPUS_CONFIG.spawnZ);
-    } else if (this.state.missionIndex === 5 && this.state.krampusDefeated) {
-      this.advanceMission(6);
     }
   }
 
@@ -2269,6 +2276,7 @@ export class AdventureSystem {
         clearedBarrierIds: this.barriers.filter((b) => b.broken).map((b) => b.id),
         bigfootMinibossDefeated: this.state.minibossDefeated,
         bossDefeated: this.state.bossDefeated,
+        scroogeDefeated: this.state.scroogeDefeated,
         krampusDefeated: this.state.krampusDefeated,
       },
     });
@@ -2312,6 +2320,7 @@ export class AdventureSystem {
       this.state.minibossDefeated = false;
       this.state.rescuedNeighbors = 0;
       this.state.bossDefeated = false;
+      this.state.scroogeDefeated = false;
       this.state.krampusDefeated = false;
       this.applyMissionText(0);
     }
@@ -2326,7 +2335,10 @@ export class AdventureSystem {
     this.state.bossMaxHealth = 0;
     this.kingSpawned = false;
     this.krampusSpawned = false;
+    this.scroogeSpawned = false;
     this.minibossSpawned = false;
+    this.state.bossShieldActive = false;
+    this.state.scroogeSoldiersAlive = 0;
     this.restoreFullHealth();
     this.spawnInitialWaves();
   }
