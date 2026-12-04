@@ -135,7 +135,8 @@ export interface StorySaveProgress {
   rescuedHouseIds: string[];
   clearedBarrierIds: string[];
   bigfootMinibossDefeated: boolean;
-  bossDefeated: boolean;
+  bossDefeated: boolean; // Frost King defeated (preserved for backward compatibility)
+  krampusDefeated: boolean;
 }
 
 export interface GameSettingsSave {

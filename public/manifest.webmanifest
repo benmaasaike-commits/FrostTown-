@@ -1,8 +1,8 @@
 {
   "id": "/",
-  "name": "Frostpine: Rise of the Frost King",
+  "name": "Glee presents Frostpine: Rise of the Frost King",
   "short_name": "Frostpine",
-  "description": "A mobile-first 3D open-world snow adventure through Frostpine.",
+  "description": "A Glee mobile-first 3D open-world snow adventure through Frostpine.",
   "start_url": "/",
   "scope": "/",
   "display": "fullscreen",

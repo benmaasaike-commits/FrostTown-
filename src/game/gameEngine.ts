@@ -193,6 +193,14 @@ export class GameEngine {
       targetClearPercentage: 80,
       rewardCoins: 2000,
     },
+    {
+      id: 'm5',
+      title: 'Krampus: Stealer of Winter Fun',
+      district: 'Krampus Toyhouse',
+      description: 'Chase down Krampus, recover Frostpine’s toys, and restore winter fun!',
+      targetClearPercentage: 90,
+      rewardCoins: 3000,
+    },
   ];
 
   public comboStreak = 0;
@@ -1325,7 +1333,11 @@ export class GameEngine {
   public calculateCurrentScore(): number {
     const adv = this.adventure?.state;
     const combatScore = adv
-      ? adv.defeatedSnowmen * 120 + adv.defeatedBigfoots * 650 + adv.rescuedNeighbors * 500 + (adv.bossDefeated ? 3500 : 0)
+      ? adv.defeatedSnowmen * 120 +
+        adv.defeatedBigfoots * 650 +
+        adv.rescuedNeighbors * 500 +
+        (adv.bossDefeated ? 3500 : 0) +
+        (adv.krampusDefeated ? 5000 : 0)
       : 0;
     const clearance = this.snowSim.getClearPercentage();
     const comboBonus = this.maxCombo * 300;
@@ -1472,7 +1484,14 @@ export class GameEngine {
           this.currentMissionIndex = Math.min(index, this.missions.length - 1);
           CareerManager.addStat('missionsCompleted', 1);
         },
+        onFrostKingDefeated: () => {
+          // Frost King shatters, revealing Krampus — do NOT end the campaign yet
+          this.setTimeOfDay('sunset');
+          CareerManager.addStat('missionsCompleted', 1);
+          updateSaveData({ coins: this.coins });
+        },
         onBossDefeated: () => {
+          // True campaign finale occurs ONLY after Krampus is defeated
           this.setTimeOfDay('dawn');
           this.snowSim.triggerSpringMelt();
           this.weatherState = {

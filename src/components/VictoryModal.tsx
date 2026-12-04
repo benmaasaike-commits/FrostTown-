@@ -70,7 +70,7 @@ export const VictoryModal: React.FC<VictoryModalProps> = ({
         </div>
 
         <div className="text-xs font-bold uppercase tracking-wider text-amber-400 mb-1">
-          Eternal Winter Broken!
+          Winter Fun Restored!
         </div>
         <h2 className="text-2xl sm:text-3xl font-black text-white">Frostpine Saved!</h2>
         <p className="text-xs text-sky-300 font-semibold mt-0.5">{missionTitle}</p>
@@ -83,7 +83,7 @@ export const VictoryModal: React.FC<VictoryModalProps> = ({
         )}
 
         <p className="text-xs text-slate-300 mb-4 leading-relaxed">
-          You shattered the living Ice Cube Frost King! Golden sunlight returns to Frostpine as neighbors cheer in the square.
+          You shattered the living Ice Cube Frost King and defeated KRAMPUS • THE FUN-STEALER! Stolen toys, laughter, golden sunlight, and winter celebration return to Frostpine.
         </p>
 
         <div className="grid grid-cols-3 gap-2 bg-slate-950/80 p-3 rounded-2xl border border-slate-800 mb-5">
@@ -110,7 +110,7 @@ export const VictoryModal: React.FC<VictoryModalProps> = ({
         </div>
 
         <div className="text-xs font-mono font-bold text-emerald-300 mb-4">
-          Boss Victory Bounty: +{rewardCoins} 🪙
+          Grand Finale Bounty: +{rewardCoins.toLocaleString()} 🪙
         </div>
 
         <div className="space-y-2.5">

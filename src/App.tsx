@@ -3,6 +3,7 @@ import { soundManager } from './audio/synthAudio';
 import { DefeatModal } from './components/DefeatModal';
 import { GameCanvas } from './components/GameCanvas';
 import { GarageModal } from './components/GarageModal';
+import { GleeLoadingScreen } from './components/GleeLoadingScreen';
 import { HUD } from './components/HUD';
 import { LeaderboardModal } from './components/LeaderboardModal';
 import { MobileOrientationGate } from './components/MobileOrientationGate';
@@ -14,6 +15,7 @@ import { VictoryModal } from './components/VictoryModal';
 import { VirtualControls } from './components/VirtualControls';
 import { CareerManager } from './game/achievements';
 import { AdventureState } from './game/adventureSystem';
+import { GLEE_BRAND } from './game/brandConfig';
 import { GameEngine } from './game/gameEngine';
 import { haptics } from './game/haptics';
 import { enterMobileFullscreen, getMobileProfile } from './game/mobile';
@@ -33,6 +35,9 @@ import {
 export default function App() {
   const [mobile] = useState(() => getMobileProfile().isMobile);
   const [initialSave] = useState(() => loadSaveData());
+  const [engineReady, setEngineReady] = useState(false);
+  const [bootComplete, setBootComplete] = useState(false);
+  const [bootProgress, setBootProgress] = useState(0);
 
   const [gameState, setGameState] = useState<GameState>('title');
   const [previousState, setPreviousState] = useState<GameState>('title');
@@ -78,6 +83,22 @@ export default function App() {
     soundManager.setMusicEnabled(initialSave.settings.musicEnabled);
     haptics.setEnabled(initialSave.settings.hapticsEnabled);
   }, []);
+
+  // Glee studio boot progress overlay
+  useEffect(() => {
+    const started = performance.now();
+    const timer = window.setInterval(() => {
+      const elapsed = Math.min(1, (performance.now() - started) / 1400);
+      const target = engineReady ? 100 : Math.min(92, Math.round(elapsed * 92));
+      setBootProgress((previous) => Math.max(previous, target));
+      if (engineReady && elapsed >= 1) {
+        setBootProgress(100);
+        setBootComplete(true);
+        window.clearInterval(timer);
+      }
+    }, 50);
+    return () => window.clearInterval(timer);
+  }, [engineReady]);
 
   // Poll AdventureState cleanly while playing
   useEffect(() => {
@@ -148,6 +169,7 @@ export default function App() {
   const handleEngineReady = (engine: GameEngine) => {
     engineRef.current = engine;
     setDistrict(engine.currentDistrict);
+    setEngineReady(true);
   };
 
   useEffect(() => {
@@ -385,6 +407,7 @@ export default function App() {
 
   return (
     <div className="relative w-screen h-screen overflow-hidden bg-slate-950 font-sans text-slate-100 select-none">
+      {!bootComplete && <GleeLoadingScreen brand={GLEE_BRAND} progress={bootProgress} />}
       <MobileOrientationGate visible={mobile && gameState === 'playing'} />
 
       {/* 3D Scene Viewport */}
@@ -486,10 +509,10 @@ export default function App() {
       {/* Victory Celebration Modal (Boss Defeated) */}
       {gameState === 'victory' && (
         <VictoryModal
-          missionTitle={adventureState?.missionTitle || 'Rise of the Frost King'}
+          missionTitle={adventureState?.missionTitle || 'Krampus: Stealer of Winter Fun'}
           district={district.name}
           clearancePct={clearancePct}
-          rewardCoins={2000}
+          rewardCoins={3000}
           currentScore={currentScore}
           maxCombo={combo}
           timeSeconds={engineRef.current ? Math.round(engineRef.current.missionElapsedSeconds) : 120}

@@ -164,6 +164,8 @@ export const VirtualControls: React.FC<VirtualControlsProps> = ({
                 ? '💥'
                 : nearby.type === 'awaken_boss'
                 ? '👑'
+                : nearby.type === 'awaken_krampus'
+                ? '🔔'
                 : '📦'}
             </span>
             <div className="flex flex-col text-left leading-tight">

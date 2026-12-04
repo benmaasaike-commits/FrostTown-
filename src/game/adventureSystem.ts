@@ -3,7 +3,13 @@ import { soundManager } from '../audio/synthAudio';
 import { CareerManager } from './achievements';
 import { updateChallengeProgress } from './dailyChallenges';
 import { haptics } from './haptics';
-import { loadSaveData, updateSaveData } from './persistence';
+import { loadSaveData, migrateStoryProgress, updateSaveData } from './persistence';
+import {
+  KRAMPUS_CONFIG,
+  createKrampusMesh,
+  createKrampusToyhouseLair,
+  updateKrampusAI,
+} from './krampusBoss';
 import {
   createBigfootFootprint,
   createCozyCottage,
@@ -23,7 +29,8 @@ export type EnemyTier =
   | 'snowman_captain'
   | 'bigfoot'
   | 'bigfoot_miniboss'
-  | 'frostKing';
+  | 'frostKing'
+  | 'krampus';
 
 interface Enemy {
   id: string;
@@ -52,12 +59,14 @@ interface Enemy {
   crackMeshes?: THREE.Mesh[];
   coreMesh?: THREE.Mesh;
   satellites?: THREE.Group;
+  bellMesh?: THREE.Mesh;
+  sackGroup?: THREE.Group;
 }
 
 interface PooledProjectile {
   active: boolean;
   fromPlayer: boolean;
-  kind: 'snowball' | 'ice_shard';
+  kind: 'snowball' | 'ice_shard' | 'toy_ember';
   mesh: THREE.Mesh;
   x: number;
   y: number;
@@ -123,7 +132,7 @@ export interface SupplyCrateItem {
 }
 
 export interface NearbyActionPrompt {
-  type: 'rescue' | 'barrier' | 'crate' | 'awaken_boss';
+  type: 'rescue' | 'barrier' | 'crate' | 'awaken_boss' | 'awaken_krampus';
   label: string;
   sublabel: string;
 }
@@ -142,11 +151,13 @@ export interface AdventureState {
   totalNeighbors: number;
   enemiesAlive: number;
   bossVisible: boolean;
+  bossKind: 'frostKing' | 'krampus' | null;
   bossName: string;
   bossPhase: number;
   bossHealth: number;
   bossMaxHealth: number;
   bossDefeated: boolean;
+  krampusDefeated: boolean;
   playerHealth: number;
   playerMaxHealth: number;
   attackCooldownPct: number;
@@ -165,6 +176,7 @@ export interface AdventureCallbacks {
   onShake: (amount: number, hitstop?: number) => void;
   onDodgeDash: (vx: number, vz: number) => void;
   onMissionComplete: (index: number) => void;
+  onFrostKingDefeated?: () => void;
   onBossDefeated: () => void;
   onPlayerDefeated: () => void;
 }
@@ -460,11 +472,13 @@ export class AdventureSystem {
     totalNeighbors: 6,
     enemiesAlive: 0,
     bossVisible: false,
+    bossKind: null,
     bossName: 'THE FROST KING',
     bossPhase: 1,
     bossHealth: 0,
     bossMaxHealth: 0,
     bossDefeated: false,
+    krampusDefeated: false,
     playerHealth: 100,
     playerMaxHealth: 100,
     attackCooldownPct: 0,
@@ -498,6 +512,7 @@ export class AdventureSystem {
   private storyToastTimer = 0;
   private zenRespawnTimer = 0;
   private kingSpawned = false;
+  private krampusSpawned = false;
   private minibossSpawned = false;
   private nextEnemyId = 0;
   private worldBounds = 86;
@@ -740,12 +755,18 @@ export class AdventureSystem {
       this.scene.add(mono);
       this.worldDecor.push(mono);
     }
+
+    // 6. Krampus Toyhouse Lair (Northeast ridge overlooking Frost King's Domain)
+    const lair = createKrampusToyhouseLair();
+    lair.position.set(KRAMPUS_CONFIG.lairX, 0, KRAMPUS_CONFIG.lairZ);
+    lair.rotation.y = -Math.PI * 0.25;
+    this.scene.add(lair);
+    this.worldDecor.push(lair);
   }
 
   private restoreSavedProgress() {
     if (this.state.mode !== 'campaign') return;
-    const saved = loadSaveData().story;
-    if (!saved) return;
+    const saved = migrateStoryProgress(loadSaveData().story);
 
     for (const h of this.houses) {
       if (saved.rescuedHouseIds.includes(h.id)) {
@@ -761,8 +782,17 @@ export class AdventureSystem {
     }
     this.state.minibossDefeated = Boolean(saved.bigfootMinibossDefeated);
     this.state.bossDefeated = Boolean(saved.bossDefeated);
+    this.state.krampusDefeated = Boolean(saved.krampusDefeated);
+
     if (saved.missionIndex > 0) {
-      this.applyMissionText(clamp(saved.missionIndex, 0, 5));
+      this.applyMissionText(clamp(saved.missionIndex, 0, 6));
+    }
+
+    // Returning players who already defeated the Frost King unlock & face Krampus directly
+    if (this.state.bossDefeated && !this.state.krampusDefeated) {
+      this.applyMissionText(5);
+      this.krampusSpawned = true;
+      this.spawnEnemy('krampus', KRAMPUS_CONFIG.spawnX, KRAMPUS_CONFIG.spawnZ);
     }
   }
 
@@ -825,6 +855,8 @@ export class AdventureSystem {
     let cracks: THREE.Mesh[] | undefined;
     let coreMesh: THREE.Mesh | undefined;
     let satellites: THREE.Group | undefined;
+    let bellMesh: THREE.Mesh | undefined;
+    let sackGroup: THREE.Group | undefined;
 
     if (kind === 'frostKing') {
       const built = makeFrostKingGroup();
@@ -832,6 +864,11 @@ export class AdventureSystem {
       cracks = built.cracks;
       coreMesh = built.core;
       satellites = built.satellites;
+    } else if (kind === 'krampus') {
+      const built = createKrampusMesh();
+      mesh = built.group;
+      bellMesh = built.bell;
+      sackGroup = built.sack;
     } else if (kind === 'bigfoot' || kind === 'bigfoot_miniboss') {
       mesh = makeBigfootVariant(kind === 'bigfoot_miniboss');
     } else {
@@ -847,6 +884,12 @@ export class AdventureSystem {
       bigfoot: { hp: 220, scale: 1.05, radius: 1.45, name: 'Abominable Bigfoot' },
       bigfoot_miniboss: { hp: 520, scale: 1.38, radius: 1.85, name: 'Gorg the Abominable Brute' },
       frostKing: { hp: 2200, scale: 1.0, radius: 3.4, name: 'THE FROST KING' },
+      krampus: {
+        hp: KRAMPUS_CONFIG.hp,
+        scale: KRAMPUS_CONFIG.scale,
+        radius: KRAMPUS_CONFIG.radius,
+        name: KRAMPUS_CONFIG.name,
+      },
     };
 
     const st = stats[kind];
@@ -883,17 +926,30 @@ export class AdventureSystem {
       crackMeshes: cracks,
       coreMesh,
       satellites,
+      bellMesh,
+      sackGroup,
     };
 
     this.enemies.push(enemy);
 
     if (kind === 'frostKing') {
       this.state.bossVisible = true;
+      this.state.bossKind = 'frostKing';
       this.state.bossName = 'THE FROST KING — Living Cube of Eternal Ice';
       this.state.bossPhase = 1;
       this.state.bossHealth = st.hp;
       this.state.bossMaxHealth = st.hp;
       this.state.storyBeat = 'The colossal Frost King rises! Dodge his ice slams and shatter the cube!';
+      soundManager.playBossRoar();
+      haptics.bossPhase();
+    } else if (kind === 'krampus') {
+      this.state.bossVisible = true;
+      this.state.bossKind = 'krampus';
+      this.state.bossName = KRAMPUS_CONFIG.name;
+      this.state.bossPhase = 1;
+      this.state.bossHealth = st.hp;
+      this.state.bossMaxHealth = st.hp;
+      this.state.storyBeat = 'Krampus stole Frostpine’s toys and winter fun! Defeat him to restore celebration!';
       soundManager.playBossRoar();
       haptics.bossPhase();
     }
@@ -980,13 +1036,21 @@ export class AdventureSystem {
     }
 
     this.state.enemiesAlive = this.enemies.filter((e) => !e.dead).length;
-    const king = this.enemies.find((e) => e.kind === 'frostKing' && !e.dead);
-    if (king) {
+    const activeBoss = this.enemies.find(
+      (e) => (e.kind === 'frostKing' || e.kind === 'krampus') && !e.dead
+    );
+    if (activeBoss) {
       this.state.bossVisible = true;
-      this.state.bossHealth = king.health;
-      this.state.bossMaxHealth = king.maxHealth;
-    } else if (this.state.bossDefeated) {
+      this.state.bossKind = activeBoss.kind === 'krampus' ? 'krampus' : 'frostKing';
+      this.state.bossName =
+        activeBoss.kind === 'krampus'
+          ? KRAMPUS_CONFIG.name
+          : 'THE FROST KING — Living Cube of Eternal Ice';
+      this.state.bossHealth = activeBoss.health;
+      this.state.bossMaxHealth = activeBoss.maxHealth;
+    } else {
       this.state.bossVisible = false;
+      this.state.bossKind = null;
       this.state.bossHealth = 0;
     }
   }
@@ -1002,7 +1066,7 @@ export class AdventureSystem {
       const dx = player.x - e.x;
       const dz = player.z - e.z;
       const dist = Math.hypot(dx, dz);
-      if (dist > 68 && e.kind !== 'frostKing') {
+      if (dist > 68 && e.kind !== 'frostKing' && e.kind !== 'krampus') {
         e.mesh.visible = false;
         continue;
       }
@@ -1035,6 +1099,20 @@ export class AdventureSystem {
 
       if (e.kind === 'frostKing') {
         this.updateFrostKingAI(e, player, dx, dz, dist, dt, nowSec);
+      } else if (e.kind === 'krampus') {
+        updateKrampusAI(e, player, dx, dz, dist, dt, nowSec, {
+          state: this.state,
+          spawnReinforcement: (kind, sx, sz) => {
+            this.spawnEnemy(kind, sx, sz);
+          },
+          spawnRingVfx: (rx, rz, s, endS, col, life, dmg) =>
+            this.spawnRingVfx(rx, rz, s, endS, col, life, dmg),
+          spawnProjectile: (px, py, pz, vx, vy, vz, dmg, kind) =>
+            this.spawnEnemyProjectile(px, py, pz, vx, vy, vz, dmg, kind),
+          damagePlayer: (dmg, label) => this.damagePlayer(dmg, label),
+          onFloat: (text, color, scale) => this.cb.onFloat(text, color, scale),
+          onShake: (amt, hitstop) => this.cb.onShake(amt, hitstop),
+        });
       } else if (e.stun <= 0) {
         this.updateStandardEnemyAI(e, player, dx, dz, dist, dt, nowSec);
       }
@@ -1104,6 +1182,7 @@ export class AdventureSystem {
           bigfoot: 2.15,
           bigfoot_miniboss: 2.45,
           frostKing: 1.2,
+          krampus: 1.85,
         };
         const spd = speedMap[e.kind];
         const stopDist = e.radius + 1.6;
@@ -1257,7 +1336,7 @@ export class AdventureSystem {
     vy: number,
     vz: number,
     damage: number,
-    kind: 'snowball' | 'ice_shard'
+    kind: 'snowball' | 'ice_shard' | 'toy_ember'
   ) {
     const slot = this.projectilePool.find((p) => !p.active);
     if (!slot) return;
@@ -1272,12 +1351,24 @@ export class AdventureSystem {
     slot.vz = vz;
     slot.life = 2.6;
     slot.damage = damage;
-    slot.mesh.geometry = kind === 'ice_shard' ? SHARED_ICESHARD_GEOM : SHARED_SNOWBALL_GEOM;
+    slot.mesh.geometry = kind === 'snowball' ? SHARED_SNOWBALL_GEOM : SHARED_ICESHARD_GEOM;
     const mat = slot.mesh.material as THREE.MeshStandardMaterial;
-    mat.color.setHex(kind === 'ice_shard' ? 0x38bdf8 : 0xe2e8f0);
-    mat.emissive.setHex(kind === 'ice_shard' ? 0x0284c7 : 0x000000);
-    mat.emissiveIntensity = kind === 'ice_shard' ? 0.9 : 0;
-    slot.mesh.scale.setScalar(kind === 'ice_shard' ? 1.45 : 1.0);
+    if (kind === 'toy_ember') {
+      mat.color.setHex(0xfb7185);
+      mat.emissive.setHex(0xe11d48);
+      mat.emissiveIntensity = 1.1;
+      slot.mesh.scale.setScalar(1.35);
+    } else if (kind === 'ice_shard') {
+      mat.color.setHex(0x38bdf8);
+      mat.emissive.setHex(0x0284c7);
+      mat.emissiveIntensity = 0.9;
+      slot.mesh.scale.setScalar(1.45);
+    } else {
+      mat.color.setHex(0xe2e8f0);
+      mat.emissive.setHex(0x000000);
+      mat.emissiveIntensity = 0;
+      slot.mesh.scale.setScalar(1.0);
+    }
     slot.mesh.position.set(x, y, z);
     slot.mesh.visible = true;
   }
@@ -1352,7 +1443,10 @@ export class AdventureSystem {
         // Enemy projectile vs player
         const dPlayer = Math.hypot(player.x - p.x, player.z - p.z);
         if (dPlayer < 1.65 && p.y < 2.6) {
-          this.damagePlayer(p.damage, p.kind === 'ice_shard' ? '🧊 ICE SHARD HIT!' : '☃️ SNOWBALL HIT!');
+          this.damagePlayer(
+            p.damage,
+            p.kind === 'toy_ember' ? '🎁 STOLEN TOY BLAST!' : p.kind === 'ice_shard' ? '🧊 ICE SHARD HIT!' : '☃️ SNOWBALL HIT!'
+          );
           hit = true;
         }
       }
@@ -1447,13 +1541,27 @@ export class AdventureSystem {
       const dx = e.x - p.x;
       const dz = e.z - p.z;
       const d = Math.hypot(dx, dz);
-      const reach = e.kind === 'frostKing' ? 6.5 : e.kind === 'bigfoot' || e.kind === 'bigfoot_miniboss' ? 5.2 : 4.5;
+      const reach =
+        e.kind === 'frostKing'
+          ? 6.5
+          : e.kind === 'krampus'
+          ? 5.8
+          : e.kind === 'bigfoot' || e.kind === 'bigfoot_miniboss'
+          ? 5.2
+          : 4.5;
       if (d < reach) {
         const dot = (dx * fx + dz * fz) / Math.max(0.001, d);
         if (dot > -0.25 || d < 2.6) {
-          const baseDmg = e.kind === 'frostKing' ? 85 : e.kind.startsWith('bigfoot') ? 42 : 30;
+          const baseDmg =
+            e.kind === 'frostKing'
+              ? 85
+              : e.kind === 'krampus'
+              ? 95
+              : e.kind.startsWith('bigfoot')
+              ? 42
+              : 30;
           this.damageEnemy(e, Math.round(baseDmg * meleeBonus), 1.45 * meleeBonus, true);
-          e.stun = Math.max(e.stun, e.kind === 'frostKing' ? 0.12 : 0.55);
+          e.stun = Math.max(e.stun, e.kind === 'frostKing' || e.kind === 'krampus' ? 0.14 : 0.55);
           hitCount++;
         }
       }
@@ -1549,9 +1657,16 @@ export class AdventureSystem {
     for (const e of this.enemies) {
       if (e.dead) continue;
       if (Math.hypot(e.x - p.x, e.z - p.z) < radius) {
-        const base = e.kind === 'frostKing' ? 185 : e.kind.startsWith('bigfoot') ? 110 : 95;
+        const base =
+          e.kind === 'frostKing'
+            ? 185
+            : e.kind === 'krampus'
+            ? 195
+            : e.kind.startsWith('bigfoot')
+            ? 110
+            : 95;
         this.damageEnemy(e, Math.round(base * dmgMult), 2.2, true);
-        e.stun = e.kind === 'frostKing' ? 0.35 : 1.45;
+        e.stun = e.kind === 'frostKing' || e.kind === 'krampus' ? 0.35 : 1.45;
         hits++;
       }
     }
@@ -1603,6 +1718,14 @@ export class AdventureSystem {
         this.kingSpawned = true;
         this.spawnEnemy('frostKing', 0, -76);
         this.cb.onFloat('👑 THE FROST KING AWAKENS!', '#67e8f9', 1.65);
+      }
+      return true;
+    }
+    if (action.type === 'awaken_krampus') {
+      if (!this.krampusSpawned) {
+        this.krampusSpawned = true;
+        this.spawnEnemy('krampus', KRAMPUS_CONFIG.spawnX, KRAMPUS_CONFIG.spawnZ);
+        this.cb.onFloat('🔔 KRAMPUS • THE FUN-STEALER AWAKENS!', '#fb7185', 1.65);
       }
       return true;
     }
@@ -1696,14 +1819,19 @@ export class AdventureSystem {
     const dx = enemy.x - p.x;
     const dz = enemy.z - p.z;
     const len = Math.max(0.001, Math.hypot(dx, dz));
-    const kbScale = enemy.kind === 'frostKing' ? 0.15 : enemy.kind.startsWith('bigfoot') ? 0.45 : 1.0;
+    const kbScale =
+      enemy.kind === 'frostKing' || enemy.kind === 'krampus'
+        ? 0.16
+        : enemy.kind.startsWith('bigfoot')
+        ? 0.45
+        : 1.0;
     enemy.vx += (dx / len) * knockback * 4.5 * kbScale;
     enemy.vz += (dz / len) * knockback * 4.5 * kbScale;
 
     soundManager.playEnemyHit(enemy.kind !== 'snowman_basic');
     this.cb.onBurst(enemy.x, 1.4, enemy.z, 0.85, 0.95, 1.0, 8, 3.8);
 
-    if (enemy.kind === 'frostKing') {
+    if (enemy.kind === 'frostKing' || enemy.kind === 'krampus') {
       this.state.bossHealth = enemy.health;
     }
 
@@ -1712,7 +1840,9 @@ export class AdventureSystem {
       enemy.mesh.visible = false;
 
       const reward =
-        enemy.kind === 'frostKing'
+        enemy.kind === 'krampus'
+          ? KRAMPUS_CONFIG.rewardCoins
+          : enemy.kind === 'frostKing'
           ? 2000
           : enemy.kind === 'bigfoot_miniboss'
           ? 450
@@ -1723,7 +1853,9 @@ export class AdventureSystem {
           : 35;
 
       this.cb.onReward(reward);
-      soundManager.playEnemyDefeat(enemy.kind.startsWith('bigfoot') || enemy.kind === 'frostKing');
+      soundManager.playEnemyDefeat(
+        enemy.kind.startsWith('bigfoot') || enemy.kind === 'frostKing' || enemy.kind === 'krampus'
+      );
 
       if (enemy.kind.startsWith('snowman')) {
         this.state.defeatedSnowmen++;
@@ -1737,17 +1869,38 @@ export class AdventureSystem {
         this.persistStory();
       } else if (enemy.kind === 'frostKing') {
         this.state.bossVisible = false;
+        this.state.bossKind = null;
         this.state.bossDefeated = true;
-        this.state.storyBeat = 'The Frost King shatters into spring sunlight! Frostpine is saved!';
+        this.state.storyBeat =
+          'The Frost King shatters, revealing Krampus fleeing northeast with Frostpine’s stolen winter fun!';
         soundManager.playBossShatter();
         haptics.bossDefeat();
         this.cb.onBurst(enemy.x, 3.5, enemy.z, 0.5, 0.95, 1.0, 45, 11);
-        this.cb.onFloat('👑 THE FROST KING SHATTERS!', '#fde68a', 1.75);
+        this.cb.onFloat('👑 THE FROST KING SHATTERS!', '#fde68a', 1.65);
+        this.cb.onFloat('🔔 KRAMPUS STOLE THE WINTER FUN! HEAD NORTHEAST!', '#fb7185', 1.4);
+        this.advanceMission(5);
+        if (!this.krampusSpawned && !this.state.krampusDefeated) {
+          this.krampusSpawned = true;
+          this.spawnEnemy('krampus', KRAMPUS_CONFIG.spawnX, KRAMPUS_CONFIG.spawnZ);
+        }
+        this.persistStory();
+        this.cb.onFrostKingDefeated?.();
+      } else if (enemy.kind === 'krampus') {
+        this.state.bossVisible = false;
+        this.state.bossKind = null;
+        this.state.krampusDefeated = true;
+        this.state.storyBeat =
+          'Krampus is defeated! Toys, laughter, celebration, and warm winter fun return to Frostpine!';
+        soundManager.playBossShatter();
+        haptics.bossDefeat();
+        this.cb.onBurst(enemy.x, 2.8, enemy.z, 1.0, 0.78, 0.25, 48, 11);
+        this.cb.onFloat('🎁 KRAMPUS DEFEATED — WINTER FUN RESTORED!', '#fbbf24', 1.75);
+        this.advanceMission(6);
         this.persistStory();
         this.cb.onBossDefeated();
       }
 
-      if (enemy.kind !== 'frostKing' && enemy.kind !== 'bigfoot_miniboss') {
+      if (enemy.kind !== 'frostKing' && enemy.kind !== 'krampus' && enemy.kind !== 'bigfoot_miniboss') {
         this.cb.onFloat(
           enemy.kind === 'bigfoot' ? `👣 Bigfoot Down! +${reward} 🪙` : `☃️ Defeated! +${reward} 🪙`,
           '#f8fafc',
@@ -1784,7 +1937,7 @@ export class AdventureSystem {
       }
     }
 
-    // 3. Frost King awaken prompt in Free Roam or Domain?
+    // 3. Frost King awaken prompt in Free Roam or Domain
     if (!this.kingSpawned && !this.state.bossDefeated && p.z < -58 && Math.abs(p.x) < 22) {
       if (this.state.mode === 'zen' || this.state.missionIndex >= 4) {
         this.state.nearbyAction = {
@@ -1794,6 +1947,21 @@ export class AdventureSystem {
         };
         return;
       }
+    }
+
+    // 4. Krampus awaken prompt near Krampus Toyhouse Lair
+    if (
+      !this.krampusSpawned &&
+      !this.state.krampusDefeated &&
+      Math.hypot(p.x - KRAMPUS_CONFIG.lairX, p.z - KRAMPUS_CONFIG.lairZ) < 16 &&
+      (this.state.mode === 'zen' || this.state.bossDefeated)
+    ) {
+      this.state.nearbyAction = {
+        type: 'awaken_krampus',
+        label: 'CHALLENGE KRAMPUS',
+        sublabel: 'Krampus Toyhouse Lair',
+      };
+      return;
     }
 
     // 4. Supply crate nearby?
@@ -1847,7 +2015,7 @@ export class AdventureSystem {
 
   private applyMissionText(index: number) {
     this.state.missionIndex = index;
-    const defs = [
+    const storyDefs = [
       {
         title: 'The Frozen Village',
         obj: 'Rescue 2 Village neighbors and defeat 4 Snowmen.',
@@ -1874,12 +2042,17 @@ export class AdventureSystem {
         beat: 'A colossal living cube of ancient ice rules the mountain peak!',
       },
       {
+        title: 'Krampus: Stealer of Winter Fun',
+        obj: 'Pursue KRAMPUS northeast to his Toyhouse Lair and recover Frostpine’s winter fun!',
+        beat: 'The shattered Frost King revealed Krampus fleeing with Frostpine’s toys and festival supplies!',
+      },
+      {
         title: 'A Warm Dawn',
-        obj: 'Eternal winter is broken! Celebrate across Frostpine!',
-        beat: 'Golden sunlight returns to Frostpine as the ancient ice melts away.',
+        obj: 'Toys, laughter, and warm winter fun have returned to Frostpine!',
+        beat: 'Golden sunlight returns to Frostpine as Krampus falls and celebration fills the square!',
       },
     ];
-    const d = defs[clamp(index, 0, defs.length - 1)];
+    const d = storyDefs[clamp(index, 0, storyDefs.length - 1)];
     this.state.missionTitle = d.title;
     this.state.objective = d.obj;
     this.state.storyBeat = d.beat;
@@ -1909,8 +2082,17 @@ export class AdventureSystem {
       this.kingSpawned = true;
       this.spawnEnemy('frostKing', 0, -76);
       this.cb.onFloat('👑 THE FROST KING HAS AWAKENED!', '#67e8f9', 1.7);
-    } else if (this.state.missionIndex === 4 && this.state.bossDefeated) {
+    } else if (this.state.missionIndex === 4 && this.state.bossDefeated && !this.state.krampusDefeated) {
       this.advanceMission(5);
+      if (!this.krampusSpawned) {
+        this.krampusSpawned = true;
+        this.spawnEnemy('krampus', KRAMPUS_CONFIG.spawnX, KRAMPUS_CONFIG.spawnZ);
+      }
+    } else if (this.state.missionIndex === 5 && !this.krampusSpawned && !this.state.krampusDefeated) {
+      this.krampusSpawned = true;
+      this.spawnEnemy('krampus', KRAMPUS_CONFIG.spawnX, KRAMPUS_CONFIG.spawnZ);
+    } else if (this.state.missionIndex === 5 && this.state.krampusDefeated) {
+      this.advanceMission(6);
     }
   }
 
@@ -1932,6 +2114,7 @@ export class AdventureSystem {
         clearedBarrierIds: this.barriers.filter((b) => b.broken).map((b) => b.id),
         bigfootMinibossDefeated: this.state.minibossDefeated,
         bossDefeated: this.state.bossDefeated,
+        krampusDefeated: this.state.krampusDefeated,
       },
     });
   }
@@ -1974,6 +2157,7 @@ export class AdventureSystem {
       this.state.minibossDefeated = false;
       this.state.rescuedNeighbors = 0;
       this.state.bossDefeated = false;
+      this.state.krampusDefeated = false;
       this.applyMissionText(0);
     }
 
@@ -1982,9 +2166,11 @@ export class AdventureSystem {
       c.mesh.visible = true;
     });
     this.state.bossVisible = false;
+    this.state.bossKind = null;
     this.state.bossHealth = 0;
     this.state.bossMaxHealth = 0;
     this.kingSpawned = false;
+    this.krampusSpawned = false;
     this.minibossSpawned = false;
     this.restoreFullHealth();
     this.spawnInitialWaves();

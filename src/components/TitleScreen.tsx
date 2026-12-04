@@ -8,6 +8,7 @@ import {
   getTodayKey,
   loadDailyChallenges,
 } from '../game/dailyChallenges';
+import { GLEE_BRAND } from '../game/brandConfig';
 import { haptics } from '../game/haptics';
 import { getLeaderboard, getSnowHeroTitle, getStoredPlayerName } from '../game/leaderboard';
 import { loadSaveData } from '../game/persistence';
@@ -36,8 +37,9 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({
 
   const [savedStory] = useState(() => loadSaveData().story);
   const hasSavedCampaign =
-    !savedStory.bossDefeated &&
+    !savedStory.krampusDefeated &&
     (savedStory.missionIndex > 0 ||
+      savedStory.bossDefeated ||
       savedStory.rescuedHouseIds.length > 0 ||
       savedStory.clearedBarrierIds.length > 0);
 
@@ -90,7 +92,7 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({
             <path d="M12 2l3.09 6.26L22 9.27l-5 4.87 1.18 6.88L12 17.77l-6.18 3.25L7 14.14 2 9.27l6.91-1.01L12 2z" />
           </svg>
           <span className="text-xs sm:text-sm font-semibold tracking-wide text-amber-200 truncate">
-            Frostpine Adventure
+            {GLEE_BRAND.name} • Frostpine Adventure
           </span>
         </div>
 
@@ -171,7 +173,7 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({
         <div className={`lg:col-span-7 flex flex-col text-left ${mobileTab === 'play' ? 'block' : 'hidden sm:block'}`}>
           <div className="inline-flex items-center gap-2 px-3 py-1 rounded-xl bg-sky-500/15 border border-sky-400/30 text-sky-200 text-xs font-bold uppercase tracking-wider mb-2 w-fit">
             <span>❄️</span>
-            <span>5 Districts • Boss Battle • Touch Controls</span>
+            <span>{GLEE_BRAND.name} Presents • 5 Districts • 2 Bosses</span>
           </div>
 
           <h1 className="text-3xl sm:text-5xl lg:text-6xl font-black tracking-tight text-white drop-shadow-md">
@@ -182,7 +184,7 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({
           </h1>
 
           <p className="mt-2 text-slate-200 text-xs sm:text-sm font-normal leading-relaxed max-w-md drop-shadow">
-            Clear eternal snowdrifts, battle Snowmen and Abominable Bigfoots, rescue trapped neighbors, and shatter the living Ice Cube behind the winter curse.
+            Clear eternal snowdrifts, battle Snowmen and Abominable Bigfoots, rescue neighbors, shatter the living Ice Cube Frost King, and defeat Krampus to restore winter fun.
           </p>
 
           {/* Hero Status */}
@@ -218,7 +220,10 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({
                     <span>Continue Expedition</span>
                   </span>
                   <span className="text-xs font-mono font-black bg-slate-950/15 px-2 py-0.5 rounded-lg">
-                    Ch.{savedStory.missionIndex + 1} • {savedStory.rescuedHouseIds.length}/6 Rescued
+                    {savedStory.bossDefeated && !savedStory.krampusDefeated
+                      ? 'Ch.6 Krampus'
+                      : `Ch.${Math.min(7, savedStory.missionIndex + 1)}`}{' '}
+                    • {savedStory.rescuedHouseIds.length}/6 Rescued
                   </span>
                 </button>
                 <div className="flex gap-2">

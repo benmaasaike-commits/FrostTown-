@@ -109,7 +109,7 @@ export const HUD: React.FC<HUDProps> = ({
                   <>
                     <p className="text-[10px] text-slate-300 leading-tight mt-0.5 line-clamp-2">
                       {adventure.mode === 'zen'
-                        ? 'Explore all 5 districts, fight monsters, or awaken the Frost King north.'
+                        ? 'Explore all 5 districts, battle monsters, or challenge Frost King & Krampus.'
                         : adventure.objective}
                     </p>
                     <div className="mt-1 flex items-center gap-2 text-[10px] font-mono text-slate-300">
@@ -129,16 +129,34 @@ export const HUD: React.FC<HUDProps> = ({
           <WeatherForecastOverlay weather={weather} />
 
           {adventure?.bossVisible && (
-            <div className="pointer-events-auto w-48 sm:w-72 bg-slate-950/92 border border-cyan-400/50 px-3 py-1.5 rounded-2xl shadow-2xl">
-              <div className="flex items-center justify-between gap-2 text-[10px] font-black uppercase tracking-wider text-cyan-200 mb-1">
-                <span className="truncate">👑 FROST KING • P{adventure.bossPhase}</span>
+            <div
+              className={`pointer-events-auto w-52 sm:w-80 bg-slate-950/92 px-3 py-1.5 rounded-2xl shadow-2xl border ${
+                adventure.bossKind === 'krampus'
+                  ? 'border-rose-400/60'
+                  : 'border-cyan-400/50'
+              }`}
+            >
+              <div
+                className={`flex items-center justify-between gap-2 text-[10px] font-black uppercase tracking-wider mb-1 ${
+                  adventure.bossKind === 'krampus' ? 'text-rose-200' : 'text-cyan-200'
+                }`}
+              >
+                <span className="truncate">
+                  {adventure.bossKind === 'krampus' ? '🔔' : '👑'}{' '}
+                  {adventure.bossName || (adventure.bossKind === 'krampus' ? 'KRAMPUS • THE FUN-STEALER' : 'FROST KING')}{' '}
+                  • P{adventure.bossPhase}
+                </span>
                 <span className="font-mono tabular-nums text-white shrink-0">
                   {Math.max(0, Math.ceil(adventure.bossHealth))}/{adventure.bossMaxHealth}
                 </span>
               </div>
               <div className="h-2 overflow-hidden rounded-full bg-slate-800 border border-slate-700/60">
                 <div
-                  className="h-full rounded-full bg-gradient-to-r from-cyan-400 via-sky-300 to-rose-400 transition-[width] duration-200"
+                  className={`h-full rounded-full transition-[width] duration-200 bg-gradient-to-r ${
+                    adventure.bossKind === 'krampus'
+                      ? 'from-rose-500 via-amber-400 to-red-500'
+                      : 'from-cyan-400 via-sky-300 to-rose-400'
+                  }`}
                   style={{
                     width: `${adventure.bossMaxHealth ? (adventure.bossHealth / adventure.bossMaxHealth) * 100 : 0}%`,
                   }}
