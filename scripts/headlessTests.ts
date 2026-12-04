@@ -65,7 +65,6 @@ check('Legacy Frost King save keeps rescued houses', legacyFrostKingSave.rescued
 const legacyPreScroogeSave = migrateStoryProgress({
   missionIndex: 3,
   bossDefeated: false,
-  scroogeDefeated: false,
 });
 check('Pre-Scrooge save shifts into Chapter 5 safely', legacyPreScroogeSave.missionIndex === 4);
 
