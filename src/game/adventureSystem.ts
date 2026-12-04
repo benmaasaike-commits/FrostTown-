@@ -1997,7 +1997,7 @@ export class AdventureSystem {
         this.cb.onBurst(enemy.x, 3.5, enemy.z, 0.5, 0.95, 1.0, 45, 11);
         this.cb.onFloat('👑 THE FROST KING SHATTERS!', '#fde68a', 1.65);
         this.cb.onFloat('🔔 KRAMPUS STOLE THE WINTER FUN! HEAD NORTHEAST!', '#fb7185', 1.4);
-        this.advanceMission(5);
+        this.advanceMission(6);
         if (!this.krampusSpawned && !this.state.krampusDefeated) {
           this.krampusSpawned = true;
           this.spawnEnemy('krampus', KRAMPUS_CONFIG.spawnX, KRAMPUS_CONFIG.spawnZ);
