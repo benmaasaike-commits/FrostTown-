@@ -87,3 +87,32 @@ export async function enterMobileFullscreen(): Promise<void> {
     // iOS Safari and some browsers do not expose orientation locking.
   }
 }
+
+
+let screenWakeLock: WakeLockSentinel | null = null;
+
+export async function requestScreenWakeLock(): Promise<boolean> {
+  if (typeof navigator === 'undefined' || !('wakeLock' in navigator)) return false;
+  try {
+    screenWakeLock = await (navigator as Navigator & {
+      wakeLock: { request: (type: 'screen') => Promise<WakeLockSentinel> };
+    }).wakeLock.request('screen');
+    screenWakeLock.addEventListener?.('release', () => {
+      screenWakeLock = null;
+    });
+    return true;
+  } catch {
+    screenWakeLock = null;
+    return false;
+  }
+}
+
+export async function releaseScreenWakeLock(): Promise<void> {
+  try {
+    await screenWakeLock?.release();
+  } catch {
+    // Wake lock is an enhancement; gameplay remains playable without it.
+  } finally {
+    screenWakeLock = null;
+  }
+}
