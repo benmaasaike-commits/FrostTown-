@@ -1340,6 +1340,7 @@ export class AdventureSystem {
           frostKing: 1.2,
           scrooge: 2.15,
           krampus: 1.85,
+          whiteoutWarden: 2.2,
         };
         const spd = speedMap[e.kind] * getScroogeSoldierSpeedMultiplier(e.commandedBy === 'scrooge');
         const stopDist = e.radius + 1.6;
