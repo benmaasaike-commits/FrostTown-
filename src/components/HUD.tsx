@@ -131,7 +131,9 @@ export const HUD: React.FC<HUDProps> = ({
           {adventure?.bossVisible && (
             <div
               className={`pointer-events-auto w-52 sm:w-80 bg-slate-950/92 px-3 py-1.5 rounded-2xl shadow-2xl border ${
-                adventure.bossKind === 'krampus'
+                adventure.bossKind === 'whiteoutWarden'
+                  ? 'border-violet-400/60'
+                  : adventure.bossKind === 'krampus'
                   ? 'border-rose-400/60'
                   : adventure.bossKind === 'scrooge'
                   ? 'border-amber-400/60'
@@ -140,7 +142,9 @@ export const HUD: React.FC<HUDProps> = ({
             >
               <div
                 className={`flex items-center justify-between gap-2 text-[10px] font-black uppercase tracking-wider mb-1 ${
-                  adventure.bossKind === 'krampus'
+                  adventure.bossKind === 'whiteoutWarden'
+                    ? 'text-violet-200'
+                    : adventure.bossKind === 'krampus'
                     ? 'text-rose-200'
                     : adventure.bossKind === 'scrooge'
                     ? 'text-amber-200'
@@ -148,8 +152,8 @@ export const HUD: React.FC<HUDProps> = ({
                 }`}
               >
                 <span className="truncate">
-                  {adventure.bossKind === 'krampus' ? '🔔' : adventure.bossKind === 'scrooge' ? '🪙' : '👑'}{' '}
-                  {adventure.bossName || (adventure.bossKind === 'krampus' ? 'KRAMPUS • THE FUN-STEALER' : 'FROST KING')}{' '}
+                  {adventure.bossKind === 'whiteoutWarden' ? '🌪️' : adventure.bossKind === 'krampus' ? '🔔' : adventure.bossKind === 'scrooge' ? '🪙' : '👑'}{' '}
+                  {adventure.bossName || (adventure.bossKind === 'whiteoutWarden' ? 'THE WHITEOUT WARDEN' : adventure.bossKind === 'krampus' ? 'KRAMPUS • THE FUN-STEALER' : 'FROST KING')}{' '}
                   • P{adventure.bossPhase}
                 </span>
                 <span className="font-mono tabular-nums text-white shrink-0">
