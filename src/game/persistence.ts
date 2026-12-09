@@ -187,6 +187,7 @@ export function resetStoryProgress(): PersistentSaveData {
       bossDefeated: false,
       scroogeDefeated: false,
       krampusDefeated: false,
+      whiteoutWardenDefeated: false,
     },
   });
 }
