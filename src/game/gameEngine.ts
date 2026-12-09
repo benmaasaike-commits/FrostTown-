@@ -1529,6 +1529,10 @@ export class GameEngine {
             }
           }, 1600);
         },
+        onOptionalBossDefeated: (name) => {
+          updateSaveData({ coins: this.coins });
+          this.triggerFloatingText('🎖️ ' + name + ' CONQUERED — ENDGAME CHALLENGE COMPLETE!', '#c4b5fd', 1.3);
+        },
         onPlayerDefeated: () => {
           this.isPaused = true;
           this.callbacks.onAdventureDefeat?.();
