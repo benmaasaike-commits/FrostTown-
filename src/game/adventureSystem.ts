@@ -16,6 +16,12 @@ import {
   createScroogeTollPlaza,
   updateScroogeAI,
 } from './scroogeBoss';
+import {
+  WHITEOUT_WARDEN_CONFIG,
+  createWhiteoutWardenMesh,
+  createWhiteoutWardenSanctum,
+  updateWhiteoutWardenAI,
+} from './whiteoutWardenBoss';
 import { getScroogeSoldierSpeedMultiplier } from './scroogeLogic';
 import {
   createBigfootFootprint,
@@ -38,7 +44,9 @@ export type EnemyTier =
   | 'bigfoot_miniboss'
   | 'frostKing'
   | 'scrooge'
-  | 'krampus';
+  | 'krampus'
+
+  | 'whiteoutWarden';
 
 interface Enemy {
   id: string;
@@ -144,7 +152,7 @@ export interface SupplyCrateItem {
 }
 
 export interface NearbyActionPrompt {
-  type: 'rescue' | 'barrier' | 'crate' | 'awaken_boss' | 'awaken_scrooge' | 'awaken_krampus';
+  type: 'rescue' | 'barrier' | 'crate' | 'awaken_boss' | 'awaken_scrooge' | 'awaken_krampus' | 'awaken_whiteout';
   label: string;
   sublabel: string;
 }
@@ -163,7 +171,7 @@ export interface AdventureState {
   totalNeighbors: number;
   enemiesAlive: number;
   bossVisible: boolean;
-  bossKind: 'frostKing' | 'scrooge' | 'krampus' | null;
+  bossKind: 'frostKing' | 'scrooge' | 'krampus' | 'whiteoutWarden' | null;
   bossName: string;
   bossShieldActive: boolean;
   scroogeSoldiersAlive: number;
@@ -173,6 +181,8 @@ export interface AdventureState {
   bossDefeated: boolean;
   scroogeDefeated: boolean;
   krampusDefeated: boolean;
+
+  whiteoutWardenDefeated: boolean;
   playerHealth: number;
   playerMaxHealth: number;
   attackCooldownPct: number;
@@ -193,6 +203,7 @@ export interface AdventureCallbacks {
   onMissionComplete: (index: number) => void;
   onFrostKingDefeated?: () => void;
   onBossDefeated: () => void;
+  onOptionalBossDefeated?: (name: string) => void;
   onPlayerDefeated: () => void;
 }
 
@@ -496,6 +507,7 @@ export class AdventureSystem {
     bossDefeated: false,
     scroogeDefeated: false,
     krampusDefeated: false,
+    whiteoutWardenDefeated: false,
     bossShieldActive: false,
     scroogeSoldiersAlive: 0,
     playerHealth: 100,
@@ -533,6 +545,8 @@ export class AdventureSystem {
   private kingSpawned = false;
   private krampusSpawned = false;
   private scroogeSpawned = false;
+
+  private whiteoutWardenSpawned = false;
   private minibossSpawned = false;
   private nextEnemyId = 0;
   private worldBounds = 86;
@@ -788,6 +802,15 @@ export class AdventureSystem {
     lair.rotation.y = -Math.PI * 0.25;
     this.scene.add(lair);
     this.worldDecor.push(lair);
+
+    const wardenSanctum = createWhiteoutWardenSanctum();
+    wardenSanctum.position.set(
+      WHITEOUT_WARDEN_CONFIG.sanctumX,
+      0,
+      WHITEOUT_WARDEN_CONFIG.sanctumZ
+    );
+    this.scene.add(wardenSanctum);
+    this.worldDecor.push(wardenSanctum);
   }
 
   private restoreSavedProgress() {
@@ -810,6 +833,8 @@ export class AdventureSystem {
     this.state.bossDefeated = Boolean(saved.bossDefeated);
     this.state.scroogeDefeated = Boolean(saved.scroogeDefeated);
     this.state.krampusDefeated = Boolean(saved.krampusDefeated);
+
+    this.state.whiteoutWardenDefeated = Boolean(saved.whiteoutWardenDefeated);
 
     if (saved.missionIndex > 0) {
       this.applyMissionText(clamp(saved.missionIndex, 0, 6));
@@ -903,6 +928,8 @@ export class AdventureSystem {
       mesh = built.group;
       bellMesh = built.bell;
       sackGroup = built.sack;
+    } else if (kind === 'whiteoutWarden') {
+      mesh = createWhiteoutWardenMesh();
     } else if (kind === 'bigfoot' || kind === 'bigfoot_miniboss') {
       mesh = makeBigfootVariant(kind === 'bigfoot_miniboss');
     } else {
@@ -924,6 +951,12 @@ export class AdventureSystem {
         scale: KRAMPUS_CONFIG.scale,
         radius: KRAMPUS_CONFIG.radius,
         name: KRAMPUS_CONFIG.name,
+      },
+      whiteoutWarden: {
+        hp: WHITEOUT_WARDEN_CONFIG.hp,
+        scale: WHITEOUT_WARDEN_CONFIG.scale,
+        radius: WHITEOUT_WARDEN_CONFIG.radius,
+        name: WHITEOUT_WARDEN_CONFIG.name,
       },
     };
 
@@ -1001,6 +1034,16 @@ export class AdventureSystem {
       this.state.bossHealth = st.hp;
       this.state.bossMaxHealth = st.hp;
       this.state.storyBeat = 'Krampus stole Frostpine’s toys and winter fun! Defeat him to restore celebration!';
+      soundManager.playBossRoar();
+      haptics.bossPhase();
+    } else if (kind === 'whiteoutWarden') {
+      this.state.bossVisible = true;
+      this.state.bossKind = 'whiteoutWarden';
+      this.state.bossName = WHITEOUT_WARDEN_CONFIG.name;
+      this.state.bossPhase = 1;
+      this.state.bossHealth = st.hp;
+      this.state.bossMaxHealth = st.hp;
+      this.state.storyBeat = 'A forgotten storm spirit has awakened. Defeat the Whiteout Warden to break the last blizzard.';
       soundManager.playBossRoar();
       haptics.bossPhase();
     }
@@ -1092,14 +1135,27 @@ export class AdventureSystem {
 
     this.state.enemiesAlive = this.enemies.filter((e) => !e.dead).length;
     const activeBoss = this.enemies.find(
-      (e) => (e.kind === 'frostKing' || e.kind === 'scrooge' || e.kind === 'krampus') && !e.dead
+      (e) =>
+        (e.kind === 'frostKing' ||
+          e.kind === 'scrooge' ||
+          e.kind === 'krampus' ||
+          e.kind === 'whiteoutWarden') &&
+        !e.dead
     );
     if (activeBoss) {
       this.state.bossVisible = true;
       this.state.bossKind =
-        activeBoss.kind === 'krampus' ? 'krampus' : activeBoss.kind === 'scrooge' ? 'scrooge' : 'frostKing';
+        activeBoss.kind === 'whiteoutWarden'
+          ? 'whiteoutWarden'
+          : activeBoss.kind === 'krampus'
+          ? 'krampus'
+          : activeBoss.kind === 'scrooge'
+          ? 'scrooge'
+          : 'frostKing';
       this.state.bossName =
-        activeBoss.kind === 'krampus'
+        activeBoss.kind === 'whiteoutWarden'
+          ? WHITEOUT_WARDEN_CONFIG.name
+          : activeBoss.kind === 'krampus'
           ? KRAMPUS_CONFIG.name
           : activeBoss.kind === 'scrooge'
           ? SCROOGE_CONFIG.name
@@ -1128,7 +1184,13 @@ export class AdventureSystem {
       const dx = player.x - e.x;
       const dz = player.z - e.z;
       const dist = Math.hypot(dx, dz);
-      if (dist > 68 && e.kind !== 'frostKing' && e.kind !== 'scrooge' && e.kind !== 'krampus') {
+      if (
+        dist > 68 &&
+        e.kind !== 'frostKing' &&
+        e.kind !== 'scrooge' &&
+        e.kind !== 'krampus' &&
+        e.kind !== 'whiteoutWarden'
+      ) {
         e.mesh.visible = false;
         continue;
       }
@@ -1187,6 +1249,18 @@ export class AdventureSystem {
           spawnReinforcement: (kind, sx, sz) => {
             this.spawnEnemy(kind, sx, sz);
           },
+          spawnRingVfx: (rx, rz, s, endS, col, life, dmg) =>
+            this.spawnRingVfx(rx, rz, s, endS, col, life, dmg),
+          spawnProjectile: (px, py, pz, vx, vy, vz, dmg, kind) =>
+            this.spawnEnemyProjectile(px, py, pz, vx, vy, vz, dmg, kind),
+          damagePlayer: (dmg, label) => this.damagePlayer(dmg, label),
+          onFloat: (text, color, scale) => this.cb.onFloat(text, color, scale),
+          onShake: (amt, hitstop) => this.cb.onShake(amt, hitstop),
+        });
+      } else if (e.kind === 'whiteoutWarden') {
+        updateWhiteoutWardenAI(e, player, dt, nowSec, {
+          state: this.state,
+          spawnReinforcement: (kind, sx, sz) => this.spawnEnemy(kind, sx, sz),
           spawnRingVfx: (rx, rz, s, endS, col, life, dmg) =>
             this.spawnRingVfx(rx, rz, s, endS, col, life, dmg),
           spawnProjectile: (px, py, pz, vx, vy, vz, dmg, kind) =>
@@ -1650,8 +1724,14 @@ export class AdventureSystem {
           : e.kind === 'krampus'
           ? 5.8
           : e.kind === 'scrooge'
-          ? 5.0
-          : e.kind === 'bigfoot' || e.kind === 'bigfoot_miniboss'
+
+            ? 5.0
+
+            : e.kind === 'whiteoutWarden'
+
+            ? 5.4
+
+            : e.kind === 'bigfoot' || e.kind === 'bigfoot_miniboss'
           ? 5.2
           : 4.5;
       if (d < reach) {
@@ -1663,12 +1743,21 @@ export class AdventureSystem {
               : e.kind === 'krampus'
               ? 95
               : e.kind === 'scrooge'
-              ? 70
-              : e.kind.startsWith('bigfoot')
+
+                ? 70
+
+                : e.kind === 'whiteoutWarden'
+
+                ? 100
+
+                : e.kind.startsWith('bigfoot')
               ? 42
               : 30;
           this.damageEnemy(e, Math.round(baseDmg * meleeBonus), 1.45 * meleeBonus, true);
-          e.stun = Math.max(e.stun, e.kind === 'frostKing' || e.kind === 'krampus' ? 0.14 : 0.55);
+          e.stun = Math.max(
+            e.stun,
+            e.kind === 'frostKing' || e.kind === 'krampus' || e.kind === 'whiteoutWarden' ? 0.14 : 0.55
+          );
           hitCount++;
         }
       }
@@ -1770,12 +1859,19 @@ export class AdventureSystem {
             : e.kind === 'krampus'
             ? 195
             : e.kind === 'scrooge'
-            ? 155
-            : e.kind.startsWith('bigfoot')
+
+              ? 155
+
+              : e.kind === 'whiteoutWarden'
+
+              ? 210
+
+              : e.kind.startsWith('bigfoot')
             ? 110
             : 95;
         this.damageEnemy(e, Math.round(base * dmgMult), 2.2, true);
-        e.stun = e.kind === 'frostKing' || e.kind === 'krampus' ? 0.35 : 1.45;
+        e.stun =
+          e.kind === 'frostKing' || e.kind === 'krampus' || e.kind === 'whiteoutWarden' ? 0.35 : 1.45;
         hits++;
       }
     }
@@ -1839,13 +1935,37 @@ export class AdventureSystem {
       return true;
     }
     if (action.type === 'awaken_krampus') {
+
       if (!this.krampusSpawned) {
+
         this.krampusSpawned = true;
+
         this.spawnEnemy('krampus', KRAMPUS_CONFIG.spawnX, KRAMPUS_CONFIG.spawnZ);
+
         this.cb.onFloat('🔔 KRAMPUS • THE FUN-STEALER AWAKENS!', '#fb7185', 1.65);
+
       }
+
       return true;
+
     }
+
+    if (action.type === 'awaken_whiteout') {
+
+      if (!this.whiteoutWardenSpawned) {
+
+        this.whiteoutWardenSpawned = true;
+
+        this.spawnEnemy('whiteoutWarden', WHITEOUT_WARDEN_CONFIG.spawnX, WHITEOUT_WARDEN_CONFIG.spawnZ);
+
+        this.cb.onFloat('🌪️ THE WHITEOUT WARDEN AWAKENS!', '#a78bfa', 1.65);
+
+      }
+
+      return true;
+
+    }
+
     return this.rescueNearest();
   }
 
@@ -1951,7 +2071,12 @@ export class AdventureSystem {
     soundManager.playEnemyHit(enemy.kind !== 'snowman_basic');
     this.cb.onBurst(enemy.x, 1.4, enemy.z, 0.85, 0.95, 1.0, 8, 3.8);
 
-    if (enemy.kind === 'frostKing' || enemy.kind === 'scrooge' || enemy.kind === 'krampus') {
+    if (
+      enemy.kind === 'frostKing' ||
+      enemy.kind === 'scrooge' ||
+      enemy.kind === 'krampus' ||
+      enemy.kind === 'whiteoutWarden'
+    ) {
       this.state.bossHealth = enemy.health;
     }
 
@@ -1960,7 +2085,9 @@ export class AdventureSystem {
       enemy.mesh.visible = false;
 
       const reward =
-        enemy.kind === 'krampus'
+        enemy.kind === 'whiteoutWarden'
+          ? WHITEOUT_WARDEN_CONFIG.rewardCoins
+          : enemy.kind === 'krampus'
           ? KRAMPUS_CONFIG.rewardCoins
           : enemy.kind === 'scrooge'
           ? SCROOGE_CONFIG.rewardCoins
@@ -1979,7 +2106,8 @@ export class AdventureSystem {
         enemy.kind.startsWith('bigfoot') ||
           enemy.kind === 'frostKing' ||
           enemy.kind === 'scrooge' ||
-          enemy.kind === 'krampus'
+          enemy.kind === 'krampus' ||
+          enemy.kind === 'whiteoutWarden'
       );
 
       if (enemy.kind.startsWith('snowman')) {
@@ -2042,12 +2170,25 @@ export class AdventureSystem {
         this.advanceMission(6);
         this.persistStory();
         this.cb.onBossDefeated();
+      } else if (enemy.kind === 'whiteoutWarden') {
+        this.state.bossVisible = false;
+        this.state.bossKind = null;
+        this.state.whiteoutWardenDefeated = true;
+        this.state.storyBeat =
+          'The Whiteout Warden falls. The Last Blizzard breaks, leaving Frostpine under a clear sky.';
+        soundManager.playBossShatter();
+        haptics.bossDefeat();
+        this.cb.onBurst(enemy.x, 3.0, enemy.z, 0.55, 0.85, 1.0, 52, 12);
+        this.cb.onFloat('🌪️ WHITEOUT WARDEN DEFEATED — THE LAST BLIZZARD BREAKS!', '#c4b5fd', 1.7);
+        this.persistStory();
+        this.cb.onOptionalBossDefeated?.(WHITEOUT_WARDEN_CONFIG.name);
       }
 
       if (
         enemy.kind !== 'frostKing' &&
         enemy.kind !== 'scrooge' &&
         enemy.kind !== 'krampus' &&
+        enemy.kind !== 'whiteoutWarden' &&
         enemy.kind !== 'bigfoot_miniboss'
       ) {
         this.cb.onFloat(
@@ -2132,7 +2273,22 @@ export class AdventureSystem {
       return;
     }
 
-    // 4. Supply crate nearby?
+    // 5. Optional endgame Whiteout Warden encounter
+    if (
+      !this.whiteoutWardenSpawned &&
+      !this.state.whiteoutWardenDefeated &&
+      Math.hypot(p.x - WHITEOUT_WARDEN_CONFIG.sanctumX, p.z - WHITEOUT_WARDEN_CONFIG.sanctumZ) < 15 &&
+      (this.state.mode === 'zen' || this.state.krampusDefeated)
+    ) {
+      this.state.nearbyAction = {
+        type: 'awaken_whiteout',
+        label: 'CHALLENGE WHITEOUT WARDEN',
+        sublabel: 'The Last Blizzard Sanctum',
+      };
+      return;
+    }
+
+    // 6. Supply crate nearby?
     for (const c of this.crates) {
       if (!c.broken && Math.hypot(c.x - p.x, c.z - p.z) < 4.2) {
         this.state.nearbyAction = {
@@ -2284,6 +2440,7 @@ export class AdventureSystem {
         bossDefeated: this.state.bossDefeated,
         scroogeDefeated: this.state.scroogeDefeated,
         krampusDefeated: this.state.krampusDefeated,
+        whiteoutWardenDefeated: this.state.whiteoutWardenDefeated,
       },
     });
   }
@@ -2328,6 +2485,8 @@ export class AdventureSystem {
       this.state.bossDefeated = false;
       this.state.scroogeDefeated = false;
       this.state.krampusDefeated = false;
+
+      this.state.whiteoutWardenDefeated = false;
       this.applyMissionText(0);
     }
 
@@ -2341,7 +2500,10 @@ export class AdventureSystem {
     this.state.bossMaxHealth = 0;
     this.kingSpawned = false;
     this.krampusSpawned = false;
+
     this.scroogeSpawned = false;
+
+    this.whiteoutWardenSpawned = false;
     this.minibossSpawned = false;
     this.state.bossShieldActive = false;
     this.state.scroogeSoldiersAlive = 0;
