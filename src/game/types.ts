@@ -138,6 +138,7 @@ export interface StorySaveProgress {
   bossDefeated: boolean; // Frost King defeated (preserved for backward compatibility)
   scroogeDefeated: boolean;
   krampusDefeated: boolean;
+  whiteoutWardenDefeated: boolean;
 }
 
 export interface GameSettingsSave {

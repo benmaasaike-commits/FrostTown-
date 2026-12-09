@@ -36,10 +36,11 @@ export const DEFAULT_STORY: StorySaveProgress = {
   bossDefeated: false,
   scroogeDefeated: false,
   krampusDefeated: false,
+  whiteoutWardenDefeated: false,
 };
 
 export const DEFAULT_SAVE_DATA: PersistentSaveData = {
-  version: 3,
+  version: 4,
   coins: 150,
   upgrades: { ...DEFAULT_UPGRADES },
   customization: { ...DEFAULT_CUSTOMIZATION },
@@ -63,6 +64,7 @@ export function migrateStoryProgress(rawStory?: LegacyStoryInput | null): StoryS
   const frostKingDefeated = Boolean(s.bossDefeated ?? s.frostKingDefeated ?? false);
   const scroogeDefeated = Boolean(s.scroogeDefeated ?? false);
   const krampusDefeated = Boolean(s.krampusDefeated ?? false);
+  const whiteoutWardenDefeated = Boolean(s.whiteoutWardenDefeated ?? false);
 
   let missionIndex =
     typeof s.missionIndex === 'number' && Number.isFinite(s.missionIndex)
@@ -93,6 +95,7 @@ export function migrateStoryProgress(rawStory?: LegacyStoryInput | null): StoryS
     bossDefeated: frostKingDefeated,
     scroogeDefeated,
     krampusDefeated,
+    whiteoutWardenDefeated,
   };
 }
 
@@ -116,7 +119,7 @@ export function loadSaveData(): PersistentSaveData {
 
     const parsed = JSON.parse(raw) as Partial<PersistentSaveData> & { story?: LegacyStoryInput };
     const migrated: PersistentSaveData = {
-      version: 3,
+      version: 4,
       coins: typeof parsed.coins === 'number' && parsed.coins >= 0 ? Math.floor(parsed.coins) : DEFAULT_SAVE_DATA.coins,
       upgrades: {
         ...DEFAULT_UPGRADES,
@@ -136,9 +139,10 @@ export function loadSaveData(): PersistentSaveData {
     // Persist migrated payload cleanly to the canonical save key
     const needsPersist =
       migratedFromLegacy ||
-      parsed.version !== 3 ||
+      parsed.version !== 4 ||
       typeof parsed.story?.scroogeDefeated !== 'boolean' ||
-      typeof parsed.story?.krampusDefeated !== 'boolean';
+      typeof parsed.story?.krampusDefeated !== 'boolean' ||
+      typeof parsed.story?.whiteoutWardenDefeated !== 'boolean';
     if (needsPersist) {
       saveGameData(migrated);
     }
@@ -183,6 +187,7 @@ export function resetStoryProgress(): PersistentSaveData {
       bossDefeated: false,
       scroogeDefeated: false,
       krampusDefeated: false,
+      whiteoutWardenDefeated: false,
     },
   });
 }

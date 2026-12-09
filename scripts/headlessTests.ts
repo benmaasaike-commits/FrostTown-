@@ -7,6 +7,7 @@ import {
   getScroogeRallyInterval,
   getScroogeSoldierSpeedMultiplier,
 } from '../src/game/scroogeLogic';
+import { getWhiteoutWardenPhase } from '../src/game/whiteoutWardenBoss';
 import { migrateStoryProgress } from '../src/game/persistence';
 
 const log = (name: string, ok: boolean) => {
@@ -69,3 +70,22 @@ const legacyPreScroogeSave = migrateStoryProgress({
 check('Pre-Scrooge save shifts into Chapter 5 safely', legacyPreScroogeSave.missionIndex === 4);
 
 console.log('Frostpine headless tests passed.');
+
+
+check('Whiteout Warden starts in phase 1', getWhiteoutWardenPhase(3200, 3200) === 1);
+check('Whiteout Warden enters phase 2 below two-thirds HP', getWhiteoutWardenPhase(2100, 3200) === 2);
+check('Whiteout Warden enters phase 3 below one-third HP', getWhiteoutWardenPhase(1000, 3200) === 3);
+
+const migratedWarden = migrateStoryProgress({
+  missionIndex: 6,
+  rescuedHouseIds: [],
+  clearedBarrierIds: [],
+  bigfootMinibossDefeated: true,
+  bossDefeated: true,
+  scroogeDefeated: true,
+  krampusDefeated: true,
+  whiteoutWardenDefeated: true,
+});
+
+check('Warden defeat survives save migration', migratedWarden.whiteoutWardenDefeated === true);
+check('Completed campaign stays on final chapter after migration', migratedWarden.missionIndex === 6);
